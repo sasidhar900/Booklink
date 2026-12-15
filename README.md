@@ -1,0 +1,85 @@
+# BookLink
+
+BookLink helps readers sell used books and negotiate exchanges with an optional cash adjustment. This development build uses fictional data only. Keep it on localhost until the deployment checks below are complete.
+
+## Local setup
+
+From the Git repository root, use Node.js and npm. The audit used Node 24.18.0 and npm 11.16.0.
+
+```powershell
+npm.cmd ci --prefix backend
+npm.cmd ci --prefix frontend
+```
+
+The local backend/.env has already been created on the audit machine. For a fresh clone, copy backend/.env.example to backend/.env and set JWT_SECRET to the output of the following command. Keep the resulting file private.
+
+```powershell
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+Start a local MongoDB server on port 27017. On the audit machine, use the cached binary in a separate PowerShell terminal.
+
+```powershell
+New-Item -ItemType Directory -Force .mongo-data
+& "$HOME/.cache/mongodb-binaries/mongod-x64-win32-7.0.24.exe" --dbpath .mongo-data --bind_ip 127.0.0.1
+```
+
+In two more terminals from the repository root, run one command per terminal.
+
+```powershell
+npm.cmd run dev --prefix backend
+npm.cmd run dev --prefix frontend
+```
+
+Open http://localhost:5173 and check http://localhost:4000/api/health for an ok response. The frontend defaults to http://localhost:4000/api. Set VITE_API_URL in frontend/.env to override it. Keep FRONTEND_URL aligned with the browser origin for Socket.IO. Use Ctrl+C in each terminal to stop. Run `npm.cmd run build --prefix frontend` to build the web client.
+
+## Phase 0 audit · 2026-12-15
+
+Both locked installs and direct dependency checks passed. Vite served the HTML and React entry modules and built 101 modules with stale browser metadata warnings. Browser interactions remain untested.
+
+An isolated MongoDB 7.0.24 run with two fictional accounts verified the following.
+
+| HTTP check | Observed |
+| --- | --- |
+| Health with database connected | 200 |
+| Register and repeat the same email | 201 then 409 |
+| Login and retrieve profile | 200 each |
+| Anonymous profile and listing creation | 401 each |
+| Create listing and browse | 201 then 200 with one result |
+| Edit another account's listing | 403 |
+
+The API now waits for MongoDB before listening. Missing configuration and an unreachable database both stopped startup in testing. Health reflects Mongoose connection state.
+
+## Phase 1 · Accounts and permissions
+
+Use http://localhost:5173 consistently. Cookies are tied to the hostname. Register with a fictional address and matching passwords of 10 or more characters (maximum 72 UTF-8 bytes). Open the local mail link in the backend terminal and click Verify email. Settings supports editing your profile, resending verification and signing out everywhere. Forgot password uses the same mail channel.
+
+Run `npm.cmd test --prefix backend` from the repository root. The tests start their own temporary MongoDB instance, which may download a binary on first run. They do not use the development database. Build with `npm.cmd run build --prefix frontend`.
+
+### Design and trade-offs
+
+- A 15-minute signed access cookie identifies the session. Refresh rotates a random credential with a fixed seven-day deadline. MongoDB stores its digest and a TTL index removes expired records. Every protected request checks expiry, active account and session membership, trading a database lookup for immediate revocation. Old localStorage tokens no longer work.
+- Verification links expire in one hour and reset links in 15 minutes. Each is consumed in a single conditional update. Password reset invalidates existing sessions. Development without SMTP prints links to the private terminal. Never publish those logs.
+- A regular user can buy and sell. Authorization checks listing ownership, offer direction and transaction participation on the server. Reviews require a received or completed transaction under the current schema. Public registration cannot grant admin access. Administrative accounts require a verified address, admin role and explicit adminApproved flag assigned by a trusted operator. This prevents prior self-registered admins from retaining privileges automatically.
+- The browser check covered registration, verification, saved settings across reload and logout. Integration tests cover the API including duplicate registration, permissions, password reset, suspension and session rotation. Listing descriptions are now saved.
+
+## Phase 2 · Marketplace
+
+Use **List a book** with a verified account. A draft needs a title. Publishing needs an author, category, condition, city, sale price unless exchange-only, and two to six photographs. Put the front cover first and an interior page second. For defects, choose a used grade, describe the issue and include a close-up. The server enforces counts and file validity. Sellers are responsible for the accuracy of the photographs and descriptions.
+
+- Upload JPEG, PNG or WebP up to 6 MB each and 32 megapixels. Sharp rotates, strips metadata and encodes a WebP with a maximum dimension of 1600 pixels. Development writes files under backend/uploads, outside Git. Keep this directory with the local database. Production requires CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET in the backend environment. Live Cloudinary delivery and cleanup have not been tested. Default Cloudinary URLs are public to anyone with the link even after pausing. Use only non-sensitive images.
+- ISBN is optional. The verified-user metadata endpoint checks Google Books then Open Library. Set GOOGLE_BOOKS_API_KEY for dedicated quota. Verify the suggestions before publishing. Manual entry remains available during an outage.
+- Search uses escaped case-insensitive substring matching for title, author and ISBN. This works for a small catalog but can scan many documents. Benchmark indexed search before scaling. Category, city, price, grade and exchange filters can be combined. Search and page selections are encoded in the URL.
+- Dashboard lists drafts, paused and active listings. Preview, reorder photos and edit before publishing. Pausing hides a book from discovery and new offers. Under Saved, mutual matches show available exchange books you saved whose owners saved one of your available exchange books. This rule is deterministic and does not rank books by price or distance.
+
+### Local verification
+
+Run the backend tests and frontend build as above. In a disposable database the browser check covered desktop and mobile layouts, sign-in, two synthetic image uploads, preview, publication, pause, resume and author search. Google Books reported a daily quota error. The fallback returned metadata for ISBN 9780140328721 in a direct service check. Tests use mocked provider responses for repeatability. For a manual retest, publish a listing with non-sensitive photos, search from another account, save both accounts’ exchange listings reciprocally and check Saved → mutual matches. Pause one listing and confirm the match disappears.
+
+### Before deployment
+
+1. Use NODE_ENV=production, HTTPS, a strong JWT_SECRET, SMTP_URL and MAIL_FROM. Configure FRONTEND_URL as an exact origin without a trailing slash. Serve the API on the same site as the frontend for Strict cookies. Configure VITE_API_URL with the /api suffix. Verify real delivery and proxy settings. Rate limiting currently uses process-local IP counters.
+2. Before importing legacy accounts, reconcile case-insensitive email duplicates, normalize addresses, map buyer/seller roles to user and review any admin grants. Existing records were not migrated.
+3. Chat HTTP access requires both participants' consent. The consent UI, Socket.IO message delivery and real admin dashboard are pending. The socket handshake checks identity. Client broadcast handlers are disabled.
+4. Validate Cloudinary and implement atomic exchange reservations. The current standalone database cannot test multi-document transactions. Test concurrent acceptance on a replica set. Review duplicate submissions and two-party completion in Phase 4.
+5. The seed script and frontend ESLint setup are still missing. Live Google Books results, mail delivery, sockets and public deployment remain unverified.

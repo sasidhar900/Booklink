@@ -9,3 +9,8 @@ __pycache__/
 .vscode/
 .idea/
 *.log
+
+# Local MongoDB data
+/.mongo-data/
+
+/backend/uploads/

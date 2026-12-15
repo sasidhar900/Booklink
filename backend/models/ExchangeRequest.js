@@ -24,6 +24,7 @@ const ExchangeRequestSchema = new mongoose.Schema({
     default: 'requested',
     index: true 
   },
+  chatConsents: [{ type: mongoose.Schema.Types.ObjectId, ref: "User" }],
   message: String,
   createdAt: { type: Date, default: Date.now, index: -1 }
 }, { timestamps: true });

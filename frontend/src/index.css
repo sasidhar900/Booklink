@@ -2,12 +2,135 @@
 @tailwind components;
 @tailwind utilities;
 
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+:root { --ink:#183c35; --green:#155647; --paper:#fffdf8; --line:#dfdfd2; --rust:#ac421e }
+body { margin:0; color:var(--ink); background:var(--paper); font-family:"Segoe UI",sans-serif }
+.wrap { width:min(1180px,92%); margin-inline:auto }
+.mast { background:var(--paper); border-bottom:1px solid var(--line); position:relative; z-index:10 }
+.mast nav,.brand,.links,.links a,.links button,.btn,.line,.benefits,.finder,.pager,.actions,.chips,.checks,.thumbs { display:flex; gap:14px; align-items:center }
+.mast nav { height:79px; gap:32px }
+.brand { font:bold 30px Georgia,serif; letter-spacing:-1.3px; gap:9px; margin-right:auto }
+.brand svg { color:var(--green); stroke-width:2.4 }
+.links { gap:28px; font-weight:600; font-size:15px }
+.links a,.links button { gap:6px }
+.links a:hover,.links a.active,.links button:hover,.back:hover,.section-title a:hover { color:var(--rust) }
+.menu { display:none }
+.btn { display:inline-flex; justify-content:center; gap:8px; font-size:15px; font-weight:600; line-height:1.4; padding:12px 20px; border-radius:9px; color:white; background:var(--green); border:1px solid var(--green) }
+.btn:hover { background:#103c32; color:white }
+.outline { background:white; color:var(--green) }
+button:disabled { opacity:.45; cursor:default }
+.market { padding:34px 0 72px }
+.market svg { display:inline-block; vertical-align:middle }
+.market h1,.market h2,.market h3 { font-family:Georgia,serif; font-weight:normal; line-height:1.08; letter-spacing:-.035em }
+.hero { display:grid; grid-template-columns:49% 51%; background:#ffeac2; border-radius:22px; overflow:hidden; position:relative }
+.hero>div { padding:clamp(30px,4vw,62px) 0 clamp(30px,4vw,62px) clamp(30px,4vw,62px); z-index:1 }
+.hero img { width:100%; height:100%; object-fit:cover; mask-image:linear-gradient(90deg,transparent,black 17%) }
+.kicker { display:block; text-transform:uppercase; font-weight:700; letter-spacing:.16em; color:#80511c; font-size:12px }
+.hero h1 { font-size:clamp(46px,5.2vw,76px); margin:17px 0; line-height:.99 }
+.hero em { color:var(--rust) }
+.hero p { font-size:18px; max-width:390px; line-height:1.55 }
+.finder { margin-top:27px; background:white; padding:7px 7px 7px 18px; border-radius:13px; max-width:485px; box-shadow:0 4px 16px #6f481616; gap:10px }
+.finder input { flex:1; min-width:0; padding:8px 0 }
+.finder svg { font-size:21px }
+.benefits { justify-content:space-around; padding:26px 0; border-bottom:1px solid var(--line); font-size:15px; font-weight:500 }
+.benefits svg { margin-right:7px; color:var(--rust); font-size:20px }
+.section-title { margin:36px 0 20px }
+.market h2 { font-size:35px }
+.market h3 { font-size:25px }
+.line { justify-content:space-between }
+.section-title a,.back,.filters a { font-size:15px; font-weight:600; color:var(--green) }
+.back { display:inline-block; margin-bottom:24px }
+.chips,.actions,.checks,.thumbs { flex-wrap:wrap }
+.chips { gap:9px; margin-bottom:24px }
+.chips a { padding:8px 16px; border-radius:30px; font-size:14px; border:1px solid #d4dbd0 }
+.chips a:hover { color:white; background:var(--green) }
+.shelf,.fields,.photo-grid,.filters { display:grid; gap:20px }
+.shelf { grid-template-columns:repeat(4,minmax(0,1fr)) }
+.book-card { position:relative; border:1px solid var(--line); border-radius:15px; background:white; overflow:hidden; transition:box-shadow .2s }
+.book-card:hover { box-shadow:0 8px 20px #20392814 }
+.cover,.gallery,.empty { display:grid; place-items:center; background:#f0efe6; overflow:hidden }
+.cover { aspect-ratio:1/.96 }
+.cover img,.gallery img { width:100%; height:100%; object-fit:contain; min-height:0 }
+.card-copy { padding:17px }
+.card-copy h3 { margin:12px 0 4px; font-size:22px }
+.card-copy h3,.card-copy p,.card-copy span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.card-copy small { background:#edf3e6; padding:4px 8px; border-radius:6px }
+.card-copy .muted { margin-top:14px; font-size:12px }
+.muted,.card-copy p,.editor .panel p { color:#607069 }
+.save { border-radius:50%; border:1px solid var(--line); background:white; width:40px; height:40px; flex-shrink:0; font-size:19px }
+.save[aria-pressed=true],.danger { color:#ab321d }
+.book-card .save { position:absolute; top:12px; right:12px }
+.empty { padding:45px 20px; gap:16px; text-align:center; border-radius:15px }
+.empty svg { font-size:32px }
+.heading { font-size:clamp(34px,4vw,52px); overflow-wrap:anywhere }
+.panel { margin:22px 0; padding:26px; background:white; border:1px solid var(--line); border-radius:16px }
+.panel input:not([type=checkbox],[type=file]),.panel textarea,.panel select { width:100%; min-width:0; padding:11px 12px; background:#fffefa; border-radius:8px; border:1px solid #c9d1c9; color:var(--ink); font-weight:400; font-size:16px }
+.panel input[type=checkbox] { accent-color:var(--green); vertical-align:middle; width:16px; height:16px }
+.filters { grid-template-columns:repeat(6,minmax(0,1fr)); align-items:center; gap:12px }
+.filters .wide { grid-column:span 3 }
+.pager { justify-content:center; margin:30px 0 }
+.detail { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:5%; margin-top:16px }
+.gallery { border-radius:16px; aspect-ratio:1 }
+.thumbs { margin:14px 0; gap:8px }
+.thumbs img { width:68px; height:70px; object-fit:cover }
+.thumbs button { border-radius:9px; overflow:hidden; border:2px solid transparent }
+.thumbs button[aria-pressed=true] { border-color:var(--green) }
+.summary { overflow-wrap:anywhere; padding:12px 0 }
+.summary>* { margin-bottom:14px }
+.summary h3 { margin-top:22px; font:600 24px "Segoe UI",sans-serif }
+.summary del { color:#76827c; font-size:16px }
+.summary aside { padding:16px; background:#f3f2e9; border-radius:10px }
+.summary .actions { margin:25px 0 }
+.editor { max-width:920px }
+.editor h2 { font-size:28px }
+.editor .panel>*+* { margin-top:16px }
+.editor label { display:block; min-width:0; font-size:15px; font-weight:600 }
+.editor label :is(input:not([type=checkbox]),select,textarea) { display:block; margin-top:6px }
+.editor .checks label { font-weight:400 }
+.editor .actions { align-items:end }
+.fields { grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px }
+.photo-grid { grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:12px }
+.photo-grid>div { max-width:165px }
+.photo-grid img { width:100%; aspect-ratio:1; border-radius:9px; object-fit:cover }
+.photo-grid button { padding:6px }
+.upload { border:1px dashed var(--green); background:#f5f8ef; padding:16px; border-radius:10px }
+.upload input { max-width:100% }
+.editor-bar { position:sticky; bottom:0; background:var(--paper); padding:16px 0; border-top:1px solid var(--line) }
+.editor-bar p { padding-bottom:10px }
+.editor-bar .actions { justify-content:end }
+@media(max-width:970px) {
+  .shelf { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .filters { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .links { display:none }
+  .links.expanded { display:flex; position:absolute; top:100%; left:0; right:0; background:var(--paper); padding:26px; align-items:start; flex-direction:column; box-shadow:0 10px 15px #0001 }
+  .menu { display:block; font-size:24px }
+  .mast nav { gap:18px }
+  .hero { grid-template-columns:55% 45% }
 }
-
-body {
-  font-family: system-ui, -apple-system, sans-serif;
+@media(max-width:720px) {
+  .mast nav { height:66px; gap:12px }
+  .brand { font-size:24px; gap:5px }
+  .btn { padding:11px 13px; font-size:14px }
+  .hero,.detail { grid-template-columns:1fr; gap:0 }
+  .hero>div { padding:28px 22px 0 }
+  .hero h1 { font-size:clamp(42px,10vw,58px) }
+  .hero p { font-size:16px }
+  .hero img { mask-image:linear-gradient(transparent,black 18%); height:auto; margin-top:4px }
+  .hero .kicker { font-size:10px }
+  .finder { margin-top:16px; padding-left:10px }
+  .benefits { font-size:12px; text-align:center; align-items:start; padding:18px 0 }
+  .benefits svg { display:block; margin:0 auto 6px }
+  .benefits span { flex:1 }
+  .market { padding-top:18px }
+  .market h2 { font-size:27px }
+  .shelf,.filters { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px }
+  .filters .wide { grid-column:span 2 }
+  .fields { grid-template-columns:1fr }
+  .panel { padding:16px }
+  .card-copy { padding:11px }
+  .card-copy .line { align-items:start; flex-direction:column; gap:5px }
+  .card-copy span { max-width:100% }
+  .card-copy h3 { font-size:18px }
+  .section-title { margin-top:24px }
+  .thumbs img { width:45px; height:52px }
+  .editor-bar .actions { gap:8px }
 }

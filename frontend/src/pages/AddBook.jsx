@@ -1,194 +1,165 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import api from '../services/api';
+import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { FiCamera, FiArrowLeft, FiArrowRight, FiTrash2 } from 'react-icons/fi';
+import { bookAPI } from '../services/api';
+import { useAuth } from '../hooks/useAuth';
+import { categories, grades, modes, photoURL } from '../components/BookCard';
+import { Listing } from './BookDetails';
 
-const isValidImageUrl = url =>
-  !url || /^https?:\/\/[^ "]+$/.test(url); // Accept blank or web URLs only
+const defects = ['Highlighting', 'Handwritten notes', 'Torn pages', 'Water damage', 'Damaged binding', 'Damaged cover', 'Missing supplements'];
+const initial = { title: '', author: '', category: '', condition: 'Good', defects: [], language: 'English',
+  mode: modes[0], acceptCash: true, alternatives: true, binding: 'Paperback' };
 
 export default function AddBook() {
-  const [isbn, setIsbn] = useState('');
-  const [form, setForm] = useState({
-    title: '',
-    author: '',
-    description: '',
-    price: '',
-    condition: 'Good',
-    exchangeAvailable: false,
-    stripeDraft: false,
-    imageURL: '', // <-- Add this line
-  });
-  const [autoFilled, setAutoFilled] = useState(false);
-  const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(false);
+  const { id } = useParams();
+  const { user } = useAuth();
   const navigate = useNavigate();
+  const [book, set] = useState({ ...initial, city: user.city });
+  const [photos, arrange] = useState([]);
+  const [error, warn] = useState('');
+  const [hint, inform] = useState('');
+  const [busy, work] = useState(false);
+  const [preview, show] = useState(false);
+  const urls = useRef(new Set());
+  useEffect(() => {
+    const objects = urls.current;
+    return () => objects.forEach(url => URL.revokeObjectURL(url));
+  }, []);
+  useEffect(() => {
+    if (!id) return;
+    bookAPI.getById(id).then(({ data }) => {
+      if (data.ownerId?._id !== user.id || !data.forSale) throw Error();
+      set({ ...initial, ...data });
+      arrange(data.photos || []);
+    }).catch(() => warn('This listing cannot be edited.'));
+  }, [id, user.id]);
 
-  // ISBN input handler
-  const handleISBNChange = e => setIsbn(e.target.value.replace(/-/g, ''));
+  const change = (key, value) => set(current => ({ ...current, [key]: value }));
+  const field = (key, label, type = 'text') => {
+    const props = { value: book[key] ?? '', onChange: e => change(key, e.target.value), name: key };
+    return <label>{label}
+      {Array.isArray(type) ? <select {...props}><option value="" disabled>Choose…</option>{type.map(v => <option key={v}>{v}</option>)}</select>
+        : type === 'textarea' ? <textarea {...props} rows={3} maxLength={key === 'description' ? 4000 : 1000}/>
+        : <input {...props} type={type} min="0" maxLength={180}/>}
+    </label>;
+  };
+  const flag = (key, text) => <label><input type="checkbox" checked={!!book[key]} onChange={e => change(key, e.target.checked)}/> {text}</label>;
 
-  // Autofill using Google Books API
-  const handleAutoFill = async () => {
-    setError(null);
-    setLoading(true);
-    const isbnKey = isbn.trim();
+  async function autofill() {
+    const isbn = (book.isbn || '').replace(/[-\s]/g, '');
+    if (!/^(\d{9}[\dX]|\d{13})$/i.test(isbn)) return inform('Enter a 10 or 13 character ISBN.');
+    inform('Looking up ISBN…');
     try {
-      const resp = await fetch(
-        `https://www.googleapis.com/books/v1/volumes?q=isbn:${isbnKey}`
-      );
-      const data = await resp.json();
-      if (data.totalItems > 0 && data.items && data.items.length > 0) {
-        const info = data.items[0].volumeInfo;
-        setForm(f => ({
-          ...f,
-          title: info.title || '',
-          author: Array.isArray(info.authors) ? info.authors.join(', ') : '',
-          description: info.description || '',
-          imageURL: info.imageLinks?.thumbnail || f.imageURL // Autofill image!
-        }));
-        setAutoFilled(true);
-      } else {
-        setError("No details found for this ISBN.");
-        setAutoFilled(false);
-      }
-    } catch {
-      setError("Failed to fetch details for this ISBN.");
-      setAutoFilled(false);
+      const { data } = await bookAPI.metadata(isbn.toUpperCase());
+      set(current => {
+        if (current.isbn !== book.isbn) return current;
+        const next = { ...current };
+        for (const key of ['title', 'author', 'year', 'publisher', 'description']) {
+          if (!next[key] && data[key]) next[key] = data[key];
+        }
+        return next;
+      });
+      inform('Check the details from ' + data.source + ' before publishing.');
+    } catch { inform('Lookup unavailable. Enter the book details manually.'); }
+  }
+
+  function add(event) {
+    const chosen = Array.from(event.target.files);
+    event.target.value = '';
+    if (chosen.length + photos.length > 6 || chosen.some(f => !['image/jpeg','image/webp','image/png'].includes(f.type) || f.size > 6 * 1024 ** 2)) {
+      return warn('Use up to six JPEG, PNG or WebP photos of at most 6 MB each.');
     }
-    setLoading(false);
-  };
-
-  // Form field handler
-  const handleChange = e => {
-    const { name, value, type, checked } = e.target;
-    setForm(f => ({
-      ...f,
-      [name]: type === 'checkbox' ? checked : value
-    }));
-    setAutoFilled(false);
-  };
-
-  // Submit to backend
-  const handleSubmit = async e => {
-    e.preventDefault();
-    setError(null);
-    setLoading(true);
-
-    if (!isValidImageUrl(form.imageURL)) {
-      setError("Image URL must start with http:// or https://");
-      setLoading(false);
-      return;
-    }
-
+    warn('');
+    arrange([...photos, ...chosen.map(file => {
+      const url = URL.createObjectURL(file);
+      urls.current.add(url);
+      return { file, url };
+    })]);
+  }
+  function move(i, by) {
+    const next = photos.slice();
+    const [item] = next.splice(i, 1);
+    if (by) next.splice(i + by, 0, item);
+    else if (item.file) URL.revokeObjectURL(item.url);
+    arrange(next);
+  }
+  async function save(status) {
+    work(true);
+    warn('');
     try {
-      const payload = {
-        title: form.title,
-        author: form.author,
-        isbn,
-        price: form.price,
-        condition: form.condition,
-        description: form.description,
-        exchangeAvailable: form.exchangeAvailable,
-        imageURL: form.imageURL,
-      };
-      await api.post('/books', payload);
-      navigate('/books'); // After submit, go to book list
-    } catch (err) {
-      setError(err.response?.data?.error || "Error adding book");
-    }
-    setLoading(false);
-  };
-
-  return (
-    <div className="max-w-xl mx-auto px-4 py-12">
-      <h2 className="text-2xl font-bold text-gray-800 mb-6">List a New Book</h2>
-      <form className="bg-white p-8 rounded-xl shadow-lg space-y-4" onSubmit={handleSubmit} autoComplete="off">
-        {/* ISBN Entry */}
-        <div className="flex gap-2 items-center">
-          <input
-            name="isbn"
-            value={isbn}
-            onChange={handleISBNChange}
-            className="w-full border px-3 py-2 rounded"
-            placeholder="ISBN (e.g. 9780132350884)"
-            autoComplete="off"
-          />
-          <button
-            type="button"
-            onClick={handleAutoFill}
-            className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
-            disabled={loading || !isbn}
-          >
-            {loading ? "Auto-Filling..." : "Auto-Fill"}
-          </button>
-        </div>
-        <div className="text-xs text-gray-500 mb-2">
-          Enter ISBN and click <b>Auto-Fill</b> to pre-fill book details.
-        </div>
-        {/* Book Details */}
-        <input name="title" value={form.title} onChange={handleChange}
-          className="w-full border px-3 py-2 rounded" placeholder="Title" required />
-        <input name="author" value={form.author} onChange={handleChange}
-          className="w-full border px-3 py-2 rounded" placeholder="Author" required />
-        <input name="price" value={form.price} onChange={handleChange} type="number"
-          className="w-full border px-3 py-2 rounded" placeholder="Price" min="0" required />
-        <select name="condition" value={form.condition} onChange={handleChange}
-          className="w-full border px-3 py-2 rounded">
-          <option value="New">New</option>
-          <option value="Like New">Like New</option>
-          <option value="Good">Good</option>
-          <option value="Acceptable">Acceptable</option>
-        </select>
-        <textarea name="description" value={form.description} onChange={handleChange}
-          className="w-full border px-3 py-2 rounded" placeholder="Description" rows={3} />
-        <label className="flex items-center gap-2 mt-2">
-          <input name="exchangeAvailable" type="checkbox"
-            checked={form.exchangeAvailable} onChange={handleChange}
-            className="accent-blue-600"
-          />
-          Available for Exchange
-        </label>
-        {/* Optional Image URL */}
-        <div>
-          <label htmlFor="imageURL" className="block font-medium mb-2">
-            Cover Image URL <span className="text-gray-400 text-xs">(optional, must start with http:// or https://)</span>
-          </label>
-          <input
-            name="imageURL"
-            value={form.imageURL}
-            onChange={handleChange}
-            className="w-full border px-3 py-2 rounded"
-            placeholder="https://example.com/my-book-cover.jpg"
-            autoComplete="off"
-          />
-          {!isValidImageUrl(form.imageURL) && form.imageURL && (
-            <div className="text-xs text-red-600 mt-1">
-              Must be a valid http:// or https:// image address.
-            </div>
-          )}
-          {isValidImageUrl(form.imageURL) && form.imageURL && (
-            <img
-              src={form.imageURL}
-              alt="Preview"
-              className="mt-3 rounded h-32 object-contain border"
-            />
-          )}
-        </div>
-        <label className="flex items-center gap-2 mt-2">
-          <input
-            name="stripeDraft"
-            type="checkbox"
-            checked={form.stripeDraft}
-            disabled
-            className="accent-blue-600"
-          />
-          Enable Stripe Payment <span className="text-xs text-gray-400">(Coming soon)</span>
-        </label>
-        <button type="submit"
-          className="w-full bg-blue-600 text-white font-bold py-2 rounded hover:bg-blue-700 mt-4"
-          disabled={loading || !isValidImageUrl(form.imageURL)}>
-          {loading ? "Submitting..." : "List Book"}
-        </button>
-        {error && <div className="text-red-600 text-center mt-2">{error}</div>}
-      </form>
+      const form = new FormData();
+      let count = 0;
+      const order = photos.map(item => {
+        if (!item.file) return item.key;
+        form.append('photos', item.file);
+        return count++;
+      });
+      const { photos: previous, ownerId, ...fields } = book;
+      form.append('listing', JSON.stringify({ ...fields, order, status }));
+      const { data } = await (id ? bookAPI.update(id, form) : bookAPI.create(form));
+      navigate('/books/' + data.book._id);
+    } catch (err) { warn(err.response?.data?.error || 'Could not save. Check the listing and try again.'); }
+    finally { work(false); }
+  }
+  if (id && book._id !== id) return <p className="wrap py-12">{error || 'Loading your listing…'}</p>;
+  return <main className="wrap market editor">
+    <div className="line"><h1 className="heading">{preview ? 'Listing preview' : id ? 'Edit listing' : 'List a book'}</h1>
+      <button className="btn outline" onClick={() => { show(!preview); window.scrollTo(0,0); }}>{preview ? 'Back to edit' : 'Preview'}</button>
     </div>
-  );
+    {preview ? <Listing book={{ ...book, _id: undefined, photos, imageURL: '', ownerId: user }}/> : <>
+      <section className="panel">
+        <h2>Book details</h2>
+        <div className="actions">{field('isbn','ISBN (optional)')}<button className="btn outline" onClick={autofill}>Autofill from ISBN</button></div>
+        <p role="status">{hint}</p>
+        <div className="fields">{field('title','Title *')}{field('author','Author *')}{field('category','Category *',categories)}
+          {field('binding','Binding',['Paperback','Hardcover','Spiral','Other'])}{field('edition','Edition')}{field('publisher','Publisher')}
+          {field('year','Publication year','number')}{field('language','Language')}</div>
+        {field('description','Description','textarea')}
+      </section>
+      <section className="panel">
+        <h2>Condition & photos</h2>
+        <p>Only list complete copies with all content pages present.</p>
+        {field('condition','Condition *',grades)}
+        <div className="checks">{defects.map(d => <label key={d}>
+          <input type="checkbox" checked={book.defects.includes(d)} onChange={e => change('defects', e.target.checked ? [...book.defects, d] : book.defects.filter(v => v !== d))}/> {d}
+        </label>)}</div>
+        {!!book.defects.length && field('damageNotes','Describe the damage *','textarea')}
+        <p>Upload the front cover first, then an interior page{book.defects.length ? ', then a close-up of the damage' : ''}. Up to six JPEG, PNG or WebP files, 6 MB each.</p>
+        <div className="photo-grid">{photos.map((p, i) => <div key={p.url}>
+          <img src={photoURL(p.url)} alt={'Photo ' + (i + 1)}/>
+          <small>{['Front cover','Interior',book.defects.length ? 'Damage' : 'Extra'][i] || 'Extra'}</small>
+          <div className="line">
+            <button disabled={!i} aria-label="Move left" onClick={() => move(i,-1)}><FiArrowLeft/></button>
+            <button aria-label="Remove photo" onClick={() => move(i,0)}><FiTrash2/></button>
+            <button disabled={i === photos.length - 1} aria-label="Move right" onClick={() => move(i,1)}><FiArrowRight/></button>
+          </div>
+        </div>)}</div>
+        <label className="upload"><FiCamera/> Add photos<input multiple type="file" accept="image/png,image/jpeg,image/webp" onChange={add}/></label>
+      </section>
+      <section className="panel">
+        <h2>Price & exchange</h2>
+        <div className="fields">{field('mode','Listing preference',modes)}
+          {book.mode !== 'Exchange only' && field('price','Selling price (₹) *','number')}
+          {field('originalPrice','Original price (₹)','number')}
+          {book.mode !== 'Sell only' && field('preferred','Books you would like in return')}</div>
+        <div className="checks">
+          {book.mode !== 'Exchange only' && flag('negotiable','Negotiable price')}
+          {book.mode !== 'Sell only' && <>{flag('acceptCash','Accept extra money')}{flag('alternatives','Open to alternatives')}</>}
+        </div>
+      </section>
+      <section className="panel">
+        <h2>Local pickup</h2>
+        <p>These details are public. Leave out phone numbers and street addresses.</p>
+        <div className="fields">{field('city','City *')}{field('locality','Neighbourhood')}{field('college','College')}</div>
+      </section>
+    </>}
+    <div className="editor-bar">
+      {error && <p role="alert" className="danger">{error}</p>}
+      <div className="actions">
+        {(!id || book.status === 'Draft') && <button disabled={busy} className="btn outline" onClick={() => save('Draft')}>Save draft</button>}
+        {book.status === 'Paused' && <button disabled={busy} className="btn outline" onClick={() => save('Paused')}>Save paused</button>}
+        <button disabled={busy} className="btn" onClick={() => save('Published')}>{busy ? 'Saving…' : id && book.status === 'Published' ? 'Save changes' : 'Publish listing'}</button>
+      </div>
+    </div>
+  </main>;
 }

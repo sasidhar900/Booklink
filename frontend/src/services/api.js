@@ -1,16 +1,27 @@
 import axios from 'axios';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000/api';
+export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000/api';
 
 const api = axios.create({
   baseURL: API_URL,
-  headers: { 'Content-Type': 'application/json' },
+  withCredentials: true,
+
 });
 
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
+let refreshing;
+api.interceptors.response.use(response => response, async error => {
+  const request = error.config;
+  if (error.response?.status !== 401 || request.retried ||
+      ['/auth/login', '/auth/register', '/auth/refresh'].includes(request.url)) throw error;
+  request.retried = true;
+  try {
+    refreshing ??= api.post('/auth/refresh').finally(() => { refreshing = null; });
+    await refreshing;
+  } catch (failure) {
+    if (failure.response?.status === 401) window.dispatchEvent(new Event('session-ended'));
+    throw failure;
+  }
+  return api(request);
 });
 
 // --- Exchange API with negotiation support ---
@@ -37,6 +48,7 @@ export const authAPI = {
 export const bookAPI = {
   getAll: (filters = {}) => api.get('/books', { params: filters }),
   getById: (id) => api.get(`/books/${id}`),
+  metadata: isbn => api.get('/books/metadata/' + isbn),
   getByISBN: (isbn) => api.get(`/books/isbn/${isbn}`),
   create: (data) => api.post('/books', data),
   update: (id, data) => api.patch(`/books/${id}`, data),

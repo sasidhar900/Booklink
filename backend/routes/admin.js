@@ -1,5 +1,7 @@
 import express from 'express';
+import { Session } from '../session.js';
 import User from '../models/User.js';
+import { removePhotos } from '../photos.js';
 import Book from '../models/Book.js';
 import Transaction from '../models/Transaction.js';
 
@@ -64,6 +66,7 @@ router.patch('/users/:userId/suspend', async (req, res) => {
       { new: true }
     );
     if (!user) return res.status(404).json({ error: 'User not found' });
+    await Session.deleteMany({ userId: user.id });
     res.json({ message: 'User suspended', user });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -74,6 +77,7 @@ router.delete('/books/:bookId', async (req, res) => {
   try {
     const book = await Book.findByIdAndDelete(req.params.bookId);
     if (!book) return res.status(404).json({ error: 'Book not found' });
+    await removePhotos(book.photos);
     res.json({ message: 'Book removed' });
   } catch (err) {
     res.status(500).json({ error: err.message });

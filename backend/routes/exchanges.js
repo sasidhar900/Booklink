@@ -3,16 +3,37 @@ import ExchangeRequest from '../models/ExchangeRequest.js';
 import Book from '../models/Book.js';
 import Transaction from '../models/Transaction.js';
 
+import { verified, self, wrap } from '../session.js';
+
 const router = express.Router();
 
 // Helper for Mongoose ID string comparison
 const idEq = (a, b) => String(a) === String(b);
 
-// GET all exchange requests (admin/debug only)
+// Authorize against the stored offer and current listing owner.
+router.param('id', wrap(async (req, res, next) => {
+  const offer = await ExchangeRequest.findById(req.params.id);
+  if (!offer) return res.sendStatus(404);
+  const book = await Book.findById(offer.targetBookId);
+  const requester = req.user.id === String(offer.requesterId);
+  const owner = req.user.id === String(book?.ownerId);
+  const replyingToCounter = req.route.path.startsWith('/:id/counter-');
+  const allowed = req.method === 'POST' ? (replyingToCounter ? requester : owner) : requester || owner;
+  if (!allowed) return res.sendStatus(403);
+  if (req.method === 'POST') {
+    if (offer.offeredBookId && !await Book.exists({ _id: offer.offeredBookId, ownerId: offer.requesterId, exchangeAvailable: true, isActive: true, forSale: true })) return res.sendStatus(409);
+    if (!book?.isActive || !book.forSale || !book.exchangeAvailable || offer.status !== (replyingToCounter ? 'countered' : 'requested')) return res.sendStatus(409);
+    req.sellerId = book.ownerId;
+  }
+  next();
+}));
+router.use((req, res, next) => req.method === 'POST' ? verified(req, res, next) : next());
+
 router.get('/', async (req, res) => {
   try {
-    const exchanges = await ExchangeRequest.find()
-      .populate('requesterId', 'name email')
+    const owned = await Book.distinct('_id', { ownerId: req.user.id });
+    const exchanges = await ExchangeRequest.find({ $or: [{ requesterId: req.user.id }, { targetBookId: { $in: owned } }] })
+      .populate('requesterId', 'name')
       .populate('targetBookId', 'title author price ownerId')
       .populate('offeredBookId', 'title author')
       .sort({ createdAt: -1 });
@@ -23,12 +44,12 @@ router.get('/', async (req, res) => {
 });
 
 // GET outgoing requests (all requests sent by user, for dashboard "Outgoing")
-router.get('/outgoing/:userId', async (req, res) => {
+router.get('/outgoing/:userId', self, async (req, res) => {
   try {
     const outgoing = await ExchangeRequest.find({ requesterId: req.params.userId })
       .populate('targetBookId', 'title author price ownerId')
       .populate('offeredBookId', 'title author')
-      .populate('requesterId', 'name email');
+      .populate('requesterId', 'name');
     // Exclude self-requests (shouldn't occur)
     const requests = outgoing.filter(r =>
       !idEq(r.requesterId?._id || r.requesterId, r.targetBookId?.ownerId?._id || r.targetBookId?.ownerId)
@@ -51,7 +72,7 @@ router.get('/outgoing/:userId', async (req, res) => {
 });
 
 // GET incoming requests (for user's books, for dashboard "Incoming")
-router.get('/incoming/:userId', async (req, res) => {
+router.get('/incoming/:userId', self, async (req, res) => {
   try {
     const books = await Book.find({ ownerId: req.params.userId }, { _id: 1 });
     const bookIds = books.map(b => b._id);
@@ -62,7 +83,7 @@ router.get('/incoming/:userId', async (req, res) => {
     })
     .populate('targetBookId', 'title author price ownerId')
     .populate('offeredBookId', 'title author')
-    .populate('requesterId', 'name email');
+    .populate('requesterId', 'name');
     const requests = incoming.map(r => ({
       _id: r._id,
       targetBookId: r.targetBookId?._id?.toString() || '',
@@ -85,7 +106,7 @@ router.get('/incoming/:userId', async (req, res) => {
 router.get('/:id', async (req, res) => {
   try {
     const exchange = await ExchangeRequest.findById(req.params.id)
-      .populate('requesterId', 'name email')
+      .populate('requesterId', 'name')
       .populate('targetBookId', 'title author price ownerId')
       .populate('offeredBookId', 'title author');
     if (!exchange) return res.status(404).json({ error: 'Exchange not found' });
@@ -98,12 +119,19 @@ router.get('/:id', async (req, res) => {
 // POST /exchanges - create request (prevents self-requests)
 router.post('/', async (req, res) => {
   try {
-    const { requesterId, targetBookId, offeredBookId, extraAmount, message } = req.body;
+    const requesterId = req.user.id;
+    const { targetBookId, offeredBookId, extraAmount, message } = req.body;
     if (!requesterId || !targetBookId) {
       return res.status(400).json({ error: 'Missing required fields' });
     }
-    const book = await Book.findById(targetBookId);
+    if (typeof targetBookId !== 'string' || (offeredBookId != null && typeof offeredBookId !== 'string')) return res.sendStatus(400);
+    if (offeredBookId && !await Book.exists({ _id: offeredBookId, ownerId: requesterId, exchangeAvailable: true, isActive: true, forSale: true })) return res.sendStatus(403);
+    const book = await Book.findOne({ _id: targetBookId, isActive: true, forSale: true });
     if (!book) return res.status(404).json({ error: 'Book not found' });
+    if (!book.exchangeAvailable || (!offeredBookId && (book.mode === 'Exchange only' || !(Number(extraAmount) > 0))) ||
+        !Number.isFinite(Number(extraAmount || 0)) || Number(extraAmount) < 0 || (!book.acceptCash && Number(extraAmount) > 0)) {
+      return res.status(400).json({ error: 'Offer does not match the listing preferences.' });
+    }
     if (book.ownerId.toString() === requesterId.toString())
       return res.status(400).json({ error: 'You cannot request your own book.' });
 
@@ -116,7 +144,7 @@ router.post('/', async (req, res) => {
       status: 'requested'
     });
     const populated = await ExchangeRequest.findById(exchange._id)
-      .populate('requesterId')
+      .populate('requesterId', 'name')
       .populate('targetBookId')
       .populate('offeredBookId');
     res.status(201).json({ message: 'Exchange request created', exchange: populated });
@@ -212,7 +240,7 @@ router.post('/:id/counter-accept', async (req, res) => {
 
     await Transaction.create({
       buyerId: exchange.requesterId,
-      sellerId: exchange.targetBookId.ownerId,
+      sellerId: req.sellerId,
       bookId: exchange.targetBookId,
       exchangeRequestId: exchange._id,
       amount: exchange.extraAmount,

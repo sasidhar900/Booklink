@@ -40,8 +40,8 @@ export default function Dashboard() {
           transactionAPI.getByUser(user._id)
         ]);
         const books = booksRes.data.books || [];
-        setMyBooks(books.filter(b => b.isActive !== false && b.forSale !== false));
-        setSoldBooks(books.filter(b => b.isActive === false || b.forSale === false));
+        setMyBooks(books.filter(b => b.forSale !== false));
+        setSoldBooks(books.filter(b => b.forSale === false));
 
         // Transactions logic for bought books
         const transactions = txRes.data.transactions || [];
@@ -180,13 +180,13 @@ export default function Dashboard() {
           <p className="font-bold">{user.name}</p>
           <p className="text-gray-500">{user.email}</p>
         </div>
-        <Link to="/profile" className="bg-blue-50 text-blue-700 px-4 py-2 rounded font-medium border border-blue-600 hover:bg-blue-100 mt-4 md:mt-0">
+        <Link to="/settings" className="bg-blue-50 text-blue-700 px-4 py-2 rounded font-medium border border-blue-600 hover:bg-blue-100 mt-4 md:mt-0">
           Edit Profile
         </Link>
       </div>
 
       {/* Listed Books */}
-      <h2 className="text-lg font-semibold mt-8 mb-4">Your Listed Books</h2>
+      <h2 className="text-lg font-semibold mt-8 mb-4">Your listings and drafts</h2>
       <div className="overflow-auto mb-6 rounded-lg shadow">
         <table className="min-w-full bg-white">
           <thead>
@@ -210,9 +210,9 @@ export default function Dashboard() {
                   <Link to={`/books/${b._id}`} className="hover:underline">{b.title}</Link>
                 </td>
                 <td className="px-4 py-2 text-xs text-gray-600">{b.isbn}</td>
-                <td className="px-4 py-2 text-blue-600 font-bold">₹{b.price}</td>
+                <td className="px-4 py-2 text-blue-600 font-bold">{b.price ? '₹' + b.price : '—'}</td>
                 <td className="px-4 py-2">
-                  <span className="inline-block text-xs bg-gray-100 px-2 rounded">{b.status || 'Listed'}</span>
+                  <span className="inline-block text-xs bg-gray-100 px-2 rounded">{b.status || 'Published'}</span>
                 </td>
                 <td className="px-4 py-2">
                   <Link to={`/books/${b._id}/edit`} className="text-xs text-blue-600 hover:underline">Edit</Link>

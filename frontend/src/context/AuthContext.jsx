@@ -1,96 +1,57 @@
-import React, { createContext, useState, useContext, useEffect } from "react";
-import { authAPI } from "../services/api";
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import api, { authAPI } from '../services/api';
 
 export const AuthContext = createContext();
+export const useAuthContext = () => useContext(AuthContext);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  // On mount: fetch user profile if JWT exists
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (token) {
-      setLoading(true);
-      authAPI.getProfile()
-        .then(res => {
-          // Always create user._id for compatibility with backend and dashboard
-          const u = res.data.user;
-          if (u && !u._id && u.id) u._id = u.id;
-          setUser(u);
-          setIsLoggedIn(true);
-        })
-        .catch(() => {
-          setUser(null);
-          setIsLoggedIn(false);
-        })
-        .finally(() => setLoading(false));
-    }
+    let active = true;
+    localStorage.removeItem('token');
+    const clear = () => setUser(null);
+    window.addEventListener('session-ended', clear);
+    authAPI.getProfile()
+      .then(({ data }) => { if (active) setUser(data.user); })
+      .catch(() => { if (active) clear(); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => {
+      active = false;
+      window.removeEventListener('session-ended', clear);
+    };
   }, []);
 
-  async function register(formData) {
+  async function signIn(action, fields) {
     setLoading(true);
-    setError(null);
+    setError('');
     try {
-      const res = await authAPI.register(formData);
-      const u = res.data.user;
-      // Make sure to set _id for compatibility
-      if (u && !u._id && u.id) u._id = u.id;
-      setUser(u);
-      setIsLoggedIn(true);
-      localStorage.setItem('token', res.data.token);
+      const { data } = await action(fields);
+      setUser(data.user);
     } catch (err) {
-      setError(err.response?.data?.error || "Registration failed");
-    }
-    setLoading(false);
+      setError(err.response?.data?.error || 'Unable to connect. Please retry.');
+    } finally { setLoading(false); }
   }
-
-  async function login(email, password) {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await authAPI.login({ email, password });
-      const u = res.data.user;
-      if (u && !u._id && u.id) u._id = u.id;
-      setUser(u);
-      setIsLoggedIn(true);
-      localStorage.setItem('token', res.data.token);
-    } catch (err) {
-      setError(err.response?.data?.error || "Login failed");
-    }
-    setLoading(false);
-  }
-
-  function logout() {
+  async function logout(all = false) {
+    await api.post(all ? '/auth/logout-all' : '/auth/logout');
     setUser(null);
-    setIsLoggedIn(false);
-    localStorage.removeItem('token');
   }
-
-  async function editProfile(newData) {
-    setUser((user) => ({ ...user, ...newData }));
-    // You can add a PATCH API call for persistent storage here
+  async function editProfile(fields) {
+    const { data } = await api.patch('/auth/me', fields);
+    setUser(data.user);
   }
-
   return (
     <AuthContext.Provider value={{
-      user,
-      isLoggedIn,
-      loading,
-      error,
-      login,
-      logout,
-      register,
-      editProfile
+      user, async saveBook(id, saved) {
+        const { data } = await api.put('/books/' + id + '/save', { saved });
+        setUser(current => current && ({ ...current, wishlist: data.wishlist }));
+      }, isLoggedIn: !!user, loading, error, logout, editProfile,
+      login: (email, password) => signIn(authAPI.login, { email, password }),
+      register: fields => signIn(authAPI.register, fields)
     }}>
       {children}
     </AuthContext.Provider>
   );
-}
-
-// Custom hook for easy access
-export function useAuthContext() {
-  return useContext(AuthContext);
 }

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 
 export default function Register() {
-  const [form, setForm] = useState({ name: '', email: '', password: '', city: '' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', confirmPassword: '', city: '' });
   const { register, loading, error, isLoggedIn } = useAuth();
   const navigate = useNavigate();
 
@@ -17,10 +17,10 @@ export default function Register() {
     await register(form); // calls backend!
   };
 
-  // Redirect to login after successful registration
+  // Redirect to settings after successful registration
   useEffect(() => {
     if (isLoggedIn) {
-      navigate('/login'); // Or your desired route
+      navigate('/settings');
     }
   }, [isLoggedIn, navigate]);
 
@@ -35,7 +35,9 @@ export default function Register() {
           placeholder="Email" required />
         <input name="password" value={form.password} onChange={handleChange}
           className="w-full border px-3 py-2 rounded" type="password"
-          placeholder="Password" required />
+          placeholder="Password (10+ characters)" minLength={10} required />
+        <input name="confirmPassword" value={form.confirmPassword} onChange={handleChange}
+          className="w-full border px-3 py-2 rounded" type="password" placeholder="Confirm password" required />
         <input name="city" value={form.city} onChange={handleChange}
           className="w-full border px-3 py-2 rounded" placeholder="City" required />
         <button type="submit" className="w-full bg-blue-600 text-white font-bold py-2 rounded hover:bg-blue-700 mt-2" disabled={loading}>

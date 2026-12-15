@@ -42,7 +42,7 @@ export default function ExchangeRequest() {
         const res = await bookAPI.getUserBooks(user._id);
         // Exclude the target book (can't offer the same book being requested)
         const filtered = res.data.books
-          ? res.data.books.filter(b => b._id !== id)
+          ? res.data.books.filter(b => b._id !== id && b.isActive && b.forSale && b.exchangeAvailable)
           : [];
         setMyBooks(filtered);
       } catch {
@@ -72,15 +72,14 @@ export default function ExchangeRequest() {
       return;
     }
 
-    if (!form.offerBookId && !form.offerMoney) {
-      setError('You must offer either a book from your list or some money.');
+    if (!form.offerBookId && (!form.offerMoney || targetBook.mode === 'Exchange only')) {
+      setError('Select an available book for exchange.');
       return;
     }
     setLoading(true);
     setError(null);
     try {
       await exchangeAPI.create({
-        requesterId: user._id,
         targetBookId: id,
         offeredBookId: form.offerBookId || undefined,
         extraAmount: form.offerMoney || 0,
@@ -97,8 +96,8 @@ export default function ExchangeRequest() {
     setLoading(false);
   };
 
-  if (!targetBook) return <div className="py-12 text-center">Loading...</div>;
-  if (error) return <div className="text-red-600 py-12 text-center">{error}</div>;
+  if (!targetBook && !error) return <div className="py-12 text-center">Loading...</div>;
+  if (error && !targetBook) return <div className="text-red-600 py-12 text-center">{error}</div>;
 
   return (
     <div className="max-w-xl mx-auto px-4 py-12">
@@ -127,8 +126,9 @@ export default function ExchangeRequest() {
               ))}
             </select>
           </label>
+          {targetBook.acceptCash && <>
           <div className="text-xs text-gray-500 mb-2">
-            Or you can offer some extra money below (optional):
+            Additional money (optional)
           </div>
           <input
             name="offerMoney"
@@ -139,6 +139,7 @@ export default function ExchangeRequest() {
             min="0"
             placeholder="Money you offer (optional)"
           />
+          </>}
           <textarea
             name="notes"
             value={form.notes}

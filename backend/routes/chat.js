@@ -1,7 +1,21 @@
 import express from 'express';
 import ChatMessage from '../models/ChatMessage.js';
 
+import ExchangeRequest from '../models/ExchangeRequest.js';
+import { wrap } from '../session.js';
+
 const router = express.Router();
+
+router.param('exchangeId', wrap(async (req, res, next) => {
+  const exchange = await ExchangeRequest.findById(req.params.exchangeId).populate('targetBookId', 'ownerId');
+  if (!exchange?.targetBookId) return res.sendStatus(404);
+  const participants = [String(exchange.requesterId), String(exchange.targetBookId.ownerId)];
+  if (!participants.includes(req.user.id) || !participants.every(id => exchange.chatConsents.includes(id))) {
+    return res.status(403).json({ error: 'Both participants must consent to chat' });
+  }
+  req.receiverId = participants.find(id => id !== req.user.id);
+  next();
+}));
 
 router.get('/:exchangeId', async (req, res) => {
   try {
@@ -17,7 +31,9 @@ router.get('/:exchangeId', async (req, res) => {
 
 router.post('/:exchangeId/messages', async (req, res) => {
   try {
-    const { senderId, receiverId, message } = req.body;
+    const senderId = req.user.id;
+    const receiverId = req.receiverId;
+    const { message } = req.body;
     
     if (!senderId || !receiverId || !message) {
       return res.status(400).json({ error: 'Missing required fields' });

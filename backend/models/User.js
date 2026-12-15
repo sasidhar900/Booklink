@@ -2,14 +2,19 @@ import mongoose from 'mongoose';
 
 const UserSchema = new mongoose.Schema({
   name: { type: String, required: true, index: true },
-  email: { type: String, required: true, unique: true, index: true },
-  passwordHash: { type: String, required: true },
+  email: { type: String, trim: true, lowercase: true, required: true, unique: true, index: true },
+  wishlist: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Book' }],
+  college: String,
+  verify: { type: { digest: String, expiresAt: Date }, select: false },
+  reset: { type: { digest: String, expiresAt: Date }, select: false },
+  passwordHash: { type: String, select: false, required: true },
   rating: { type: Number, default: 5, min: 1, max: 5 },
   totalReviews: { type: Number, default: 0 },
+  adminApproved: { type: Boolean, default: false },
   role: {
     type: String,
-    enum: ['buyer', 'seller', 'admin'], // <--- Allowed roles
-    default: 'buyer',
+    enum: ['user', 'admin'],
+    default: 'user',
     index: true
   },
   profileImage: { type: String, default: '' },

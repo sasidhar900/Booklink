@@ -1,95 +1,88 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { FiSearch, FiBookOpen } from 'react-icons/fi';
 import { bookAPI } from '../services/api';
+import { useAuth } from '../hooks/useAuth';
+import BookCard, { categories, grades } from '../components/BookCard';
 
-function BookCard({ book }) {
-  return (
-    <div className="bg-white rounded-lg shadow hover:shadow-lg overflow-hidden flex flex-col">
-      <img
-        src={
-          book.imageURL && book.imageURL.trim() !== ''
-            ? book.imageURL
-            : 'https://raw.githubusercontent.com/importantmedia/stock-defaults/main/book-placeholder.svg'
-        }
-        alt={book.title}
-        className="w-full h-48 object-cover"
-      />
-      <div className="p-4 flex-1 flex flex-col justify-between">
-        <h3 className="font-bold text-lg text-gray-800">{book.title}</h3>
-        <p className="text-gray-600 text-sm mb-1">by {book.author}</p>
-        <p className="text-xs text-gray-500 mb-1">ISBN: {book.isbn}</p>
-        <span className="inline-block bg-gray-100 text-gray-500 px-2 py-0.5 rounded mb-1 text-xs">
-          {book.condition}
-        </span>
-        <p className="text-blue-600 font-bold text-lg mb-2">₹{book.price}</p>
-        <div className="flex gap-2 pt-2">
-          <Link
-            to={`/books/${book._id}`}
-            className="flex-1 py-2 rounded bg-blue-600 text-white text-center font-medium hover:bg-blue-700"
-          >
-            Buy
-          </Link>
-          {book.exchangeAvailable && (
-            <Link
-              to={`/exchange/${book._id}`}
-              className="flex-1 py-2 rounded border border-blue-600 text-blue-600 text-center font-medium hover:bg-blue-50"
-            >
-              Exchange
-            </Link>
-          )}
-        </div>
-      </div>
-    </div>
-  );
+export function Search() {
+  const navigate = useNavigate();
+  return <form className="finder" onSubmit={e => {
+    e.preventDefault();
+    navigate('/books?search=' + encodeURIComponent(e.currentTarget.search.value.trim()));
+  }}>
+    <FiSearch/><input name="search" aria-label="Search books" placeholder="Title, author or ISBN"/>
+    <button className="btn">Search</button>
+  </form>;
+}
+
+export function Results({ query, home, page, go }) {
+  const { user } = useAuth();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(false);
+  const saved = (query.includes('saved=true') || query.includes('matches=true')) ? user?.wishlist : null;
+  useEffect(() => {
+    let active = true;
+    setData(null);
+    setError(false);
+    bookAPI.getAll(Object.fromEntries(new URLSearchParams(query)))
+      .then(res => { if (active) setData(res.data); })
+      .catch(() => { if (active) setError(true); });
+    return () => { active = false; };
+  }, [query, saved]);
+  if (error) return <p role="alert">Couldn’t load books. Check the connection and reload.</p>;
+  if (!data) return <p role="status">Loading books…</p>;
+  if (!data.books.length) return <section className="empty">
+    <FiBookOpen/><h3>{home ? 'The shelf is ready for its first book' : saved ? 'No available saved books' : 'No books match these filters'}</h3>
+    <Link className="btn outline" to={home ? '/add-book' : '/books'}>{home ? 'List a book' : 'Browse all books'}</Link>
+  </section>;
+  return <>
+    {!home && <p className="muted mb-4">{data.total} {data.total === 1 ? 'book' : 'books'} available</p>}
+    <div className="shelf">{data.books.map(book => <BookCard key={book._id} book={book}/>)}</div>
+    {!home && data.pages > 1 && <div className="pager">
+      <button className="btn outline" disabled={page <= 1} onClick={() => go(page - 1)}>Previous</button>
+      {page} / {data.pages}
+      <button className="btn" disabled={page >= data.pages} onClick={() => go(page + 1)}>Next</button>
+    </div>}
+  </>;
 }
 
 export default function BrowseBooks() {
-  const [books, setBooks] = useState([]);
-  const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [searchParams] = useSearchParams();
-
-  const search = searchParams.get('search') || '';
-  const category = searchParams.get('category') || '';
-
-  useEffect(() => {
-    async function fetchBooks() {
-      setLoading(true);
-      try {
-        const params = {};
-        if (search) params.search = search;
-        if (category) params.category = category;
-        const res = await bookAPI.getAll(params);
-        setBooks(res.data.books || []);
-        setError(null);
-      } catch (err) {
-        setError('Unable to fetch books');
-      }
-      setLoading(false);
-    }
-    fetchBooks();
-  }, [search, category]);
-
-  // The crucial filter: Only display available books
-  const availableBooks = books.filter(
-    book => book.isActive !== false && book.forSale !== false
-  );
-
-  return (
-    <div className="max-w-6xl mx-auto px-4 py-10">
-      <h1 className="text-2xl font-bold text-gray-800 mb-6">Browse Books</h1>
-      {loading && <div className="text-blue-600 mb-6">Loading...</div>}
-      {error && <div className="text-red-600 mb-6">{error}</div>}
-      <div className="grid gap-6 grid-cols-1 md:grid-cols-3">
-        {availableBooks.map(book => (
-          <BookCard book={book} key={book._id} />
-        ))}
-      </div>
-      {!loading && availableBooks.length === 0 && !error && (
-        <div className="text-center text-gray-500 mt-12">
-          No books found. Add one!
-        </div>
-      )}
-    </div>
-  );
+  const [params, set] = useSearchParams();
+  const page = Math.max(1, Number(params.get('page')) || 1);
+  const matches = params.get('matches') === 'true';
+  const saved = params.get('saved') === 'true';
+  const query = new URLSearchParams(params);
+  query.set('skip', (page - 1) * 12);
+  query.set('limit', 12);
+  function apply(event) {
+    event.preventDefault();
+    const next = new URLSearchParams();
+    for (const [key, value] of new FormData(event.currentTarget)) if (value.trim()) next.set(key, value.trim());
+    if (matches) next.set('matches', 'true');
+    if (saved) next.set('saved', 'true');
+    set(next);
+  }
+  return <main className="wrap market">
+    <h1 className="heading">{matches ? 'Exchange matches' : saved ? 'Saved books' : 'Browse books'}</h1>
+    {saved && <Link className="back mt-4" to="/books?matches=true">Show mutual exchange matches →</Link>}
+    {matches && <p className="mt-4">These are saved books whose owners have also saved one of your available exchange listings.</p>}
+    <form key={params.toString()} onSubmit={apply} className="filters panel">
+      <input className="wide" name="search" aria-label="Search" placeholder="Title, author or ISBN" defaultValue={params.get('search') || ''}/>
+      <input name="city" aria-label="City" placeholder="City" defaultValue={params.get('city') || ''}/>
+      {Object.entries({ category: categories, condition: grades }).map(([name, options]) =>
+        <select key={name} aria-label={name} name={name} defaultValue={params.get(name) || ''}>
+          <option value="">{name === 'category' ? 'All categories' : 'Any condition'}</option>
+          {options.map(value => <option key={value}>{value}</option>)}
+        </select>)}
+      {['minPrice', 'maxPrice'].map((name, i) => <input key={name} type="number" min="0" name={name} aria-label={name} placeholder={i ? 'Max ₹' : 'Min ₹'} defaultValue={params.get(name) || ''}/>)}
+      <select name="sort" aria-label="Sort" defaultValue={params.get('sort') || ''}>
+        <option value="">Newest first</option><option value="low">Price ↑</option><option value="high">Price ↓</option>
+      </select>
+      <label><input name="exchange" type="checkbox" value="true" defaultChecked={params.get('exchange') === 'true'}/> Exchange</label>
+      <button className="btn"><FiSearch/> Search</button>
+      <Link to="/books">Clear filters</Link>
+    </form>
+    <Results query={query.toString()} page={page} go={n => { params.set('page', n); set(params); window.scrollTo(0, 0); }}/>
+  </main>;
 }

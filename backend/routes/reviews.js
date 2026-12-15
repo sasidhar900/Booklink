@@ -2,6 +2,9 @@ import express from 'express';
 import Review from '../models/Review.js';
 import User from '../models/User.js';
 
+import Transaction from '../models/Transaction.js';
+import { auth, verified } from '../session.js';
+
 const router = express.Router();
 
 router.get('/:userId', async (req, res) => {
@@ -16,9 +19,18 @@ router.get('/:userId', async (req, res) => {
   }
 });
 
-router.post('/', async (req, res) => {
+router.post('/', auth, verified, async (req, res) => {
   try {
-    const { reviewerId, reviewedUserId, rating, comment, transactionId } = req.body;
+    const { rating, comment, transactionId } = req.body;
+    if (typeof transactionId !== 'string') return res.sendStatus(400);
+    const reviewerId = req.user.id;
+    const deal = await Transaction.findOne({
+      _id: transactionId, deliveryStatus: { $in: ['received', 'complete'] },
+      $or: [{ buyerId: reviewerId }, { sellerId: reviewerId }]
+    });
+    if (!deal) return res.sendStatus(403);
+    const reviewedUserId = String(deal.buyerId) === reviewerId ? deal.sellerId : deal.buyerId;
+    if (await Review.exists({ reviewerId, transactionId })) return res.sendStatus(409);
     
     if (!reviewerId || !reviewedUserId || !rating) {
       return res.status(400).json({ error: 'Missing required fields' });

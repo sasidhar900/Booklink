@@ -21,7 +21,7 @@ export default function Login() {
   // Redirect after successful login
   useEffect(() => {
     if (isLoggedIn) {
-      navigate('/Home'); // Or your preferred route (e.g., '/')
+      navigate('/'); // Or your preferred route (e.g., '/')
     }
   }, [isLoggedIn, navigate]);
 
@@ -56,6 +56,7 @@ export default function Login() {
         </button>
         {error && <div className="text-red-600 mt-2 text-center">{error}</div>}
       </form>
+      <Link to="/forgot" className="block mt-4 text-blue-700 text-center">Forgot password?</Link>
       <p className="mt-6 text-center text-sm text-gray-500">
         Don't have an account? 
         <Link to="/register" className="underline text-blue-600">Register</Link>

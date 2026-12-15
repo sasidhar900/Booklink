@@ -8,10 +8,11 @@ import Register from './pages/Register';
 import BrowseBooks from './pages/BrowseBooks';
 import BookDetails from './pages/BookDetails';
 import AddBook from './pages/AddBook';
-import EditBook from './pages/EditBook';            // Add this line: import EditBook page!
-import ExchangeRequest from './pages/ExchangeRequest'; // Add this line: import ExchangeRequest page!
+import EditBook from './pages/EditBook';
+import ExchangeRequest from './pages/ExchangeRequest';
 import Dashboard from './pages/Dashboard';
-import Chat from './pages/Chat';
+import ProtectedRoute from './components/ProtectedRoute';
+import AccountLink from './pages/AccountLink';
 import Profile from './pages/Profile';
 import AdminPanel from './pages/AdminPanel';
 
@@ -22,17 +23,20 @@ function App() {
         <Navbar />
         <Routes>
           <Route path="/" element={<Home />} />
+          {['verify', 'forgot', 'reset'].map(action =>
+            <Route key={action} path={'/' + action} element={<AccountLink key={action} action={action} />} />)}
+          <Route path="/settings" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route path="/books" element={<BrowseBooks />} />
           <Route path="/books/:id" element={<BookDetails />} />
-          <Route path="/books/:id/edit" element={<EditBook />} />            {/* <-- Added */}
-          <Route path="/exchange/:id" element={<ExchangeRequest />} />       {/* <-- Added */}
-          <Route path="/add-book" element={<AddBook />} />
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/chat/:exchangeId" element={<Chat />} />
-          <Route path="/profile/:userId" element={<Profile />} />
-          <Route path="/admin" element={<AdminPanel />} />
+          <Route path="/books/:id/edit" element={<ProtectedRoute verified><EditBook key="edit"/></ProtectedRoute>} />
+          <Route path="/exchange/:id" element={<ProtectedRoute verified><ExchangeRequest /></ProtectedRoute>} />
+          <Route path="/add-book" element={<ProtectedRoute verified><AddBook key="new"/></ProtectedRoute>} />
+          <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+          <Route path="/chat/:exchangeId" element={<p className="p-8">Chat requires consent from both participants. Requests are coming soon.</p>} />
+          <Route path="/profile/:userId" element={<Navigate to="/settings" replace />} />
+          <Route path="/admin" element={<ProtectedRoute adminOnly verified><AdminPanel /></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </BrowserRouter>
