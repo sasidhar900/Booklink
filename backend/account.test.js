@@ -17,7 +17,7 @@ test('account lifecycle and marketplace permissions', { timeout: 120000 }, async
   const uri = db.getUri('accounts_test');
   const server = spawn(process.execPath, ['server.js'], { env: {
      ...process.env, UPLOAD_DIR: uploads, CLOUDINARY_CLOUD_NAME: '', CLOUDINARY_API_KEY: '', CLOUDINARY_API_SECRET: '', MONGODB_URI: uri, PORT: '0', HOST: '127.0.0.1', NODE_ENV: 'test',
-    JWT_SECRET: randomUUID(), SMTP_URL: '', FRONTEND_URL: 'http://localhost:5173'
+    JWT_SECRET: randomUUID(), RESEND_API_KEY: '', SMTP_URL: '', FRONTEND_URL: 'http://localhost:5173'
   }, stdio: ['ignore', 'pipe', 'inherit'] });
   t.after(async () => {
     if (server.exitCode === null) {

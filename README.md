@@ -54,7 +54,7 @@ The API now waits for MongoDB before listening. Missing configuration and an unr
 
 Use http://localhost:5173 consistently. Cookies are tied to the hostname. Register with a fictional address and matching passwords of 10 or more characters (maximum 72 UTF-8 bytes). Open the local mail link in the backend terminal and click Verify email. Settings supports editing your profile, resending verification and signing out everywhere. Forgot password uses the same mail channel.
 
-Run `npm.cmd test --prefix backend` from the repository root. The tests start their own temporary MongoDB instance, which may download a binary on first run. They do not use the development database. Build with `npm.cmd run build --prefix frontend`.
+Build the frontend first with `npm.cmd run build --prefix frontend` to include the production routing test. Run `npm.cmd test --prefix backend` from the repository root. The tests start their own temporary MongoDB instance, which may download a binary on first run. They do not use the development database.
 
 ### Design and trade-offs
 
@@ -76,9 +76,21 @@ Use **List a book** with a verified account. A draft needs a title. Publishing n
 
 Run the backend tests and frontend build as above. In a disposable database the browser check covered desktop and mobile layouts, sign-in, two synthetic image uploads, preview, publication, pause, resume and author search. Google Books reported a daily quota error. The fallback returned metadata for ISBN 9780140328721 in a direct service check. Tests use mocked provider responses for repeatability. For a manual retest, publish a listing with non-sensitive photos, search from another account, save both accounts’ exchange listings reciprocally and check Saved → mutual matches. Pause one listing and confirm the match disappears.
 
+## Phase 3 · Render deployment
+
+The root render.yaml builds the React client and starts Express as one free web service. The production client calls /api on the same HTTPS origin. Express handles browser refreshes on nested pages, keeps missing API paths separate from React and serves hashed assets with immutable caching. The local Vite workflow is unchanged.
+
+1. Connect the repository to a [Render Blueprint](https://dashboard.render.com/blueprints) on main. Check that the free plan is selected. [Free services](https://render.com/docs/free) sleep after inactivity and block common SMTP ports.
+2. Use a dedicated MongoDB Atlas database with a database-scoped read/write user. Allow the service's outbound IP ranges in Atlas. Set MONGODB_URI with a database name, for example booklink_preview. Do not use the local database or production customer records.
+3. Enter CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET in Render's environment settings. Use a separate image environment for this preview. Set RESEND_API_KEY and MAIL_FROM for a verified sender. Leave SMTP_URL unset for the Blueprint. Never commit the values or include them in VITE_* variables.
+4. Render generates JWT_SECRET and provides RENDER_EXTERNAL_URL. Leave FRONTEND_URL unset unless using a custom HTTPS origin. TRUST_PROXY_HOPS is set to one for the expected reverse proxy. Verify it against the live forwarding chain before opening registration. Keep this setting unset locally.
+5. Check /api/health, /books and a direct /settings refresh. Register a test reader, verify email, publish two non-sensitive photos, check mobile search, sign out, sign back in, delete the listing and verify asset cleanup. Check a restart for persistence. If startup fails, inspect the deployment logs without publishing secrets.
+
+Local checks use a disposable database, mock email responses and dummy cloud settings. They do not confirm a live deployment, actual mail delivery or remote image storage.
+
 ### Before deployment
 
-1. Use NODE_ENV=production, HTTPS, a strong JWT_SECRET, SMTP_URL and MAIL_FROM. Configure FRONTEND_URL as an exact origin without a trailing slash. Serve the API on the same site as the frontend for Strict cookies. Configure VITE_API_URL with the /api suffix. Verify real delivery and proxy settings. Rate limiting currently uses process-local IP counters.
+1. Use NODE_ENV=production, HTTPS, a strong JWT_SECRET, a mail provider and MAIL_FROM. Use the Render origin or set FRONTEND_URL to an exact origin without a trailing slash. Serve the API on the same site as the frontend for Strict cookies. Leave VITE_API_URL unset for same-origin hosting. Verify real delivery and proxy settings. Rate limiting currently uses process-local IP counters.
 2. Before importing legacy accounts, reconcile case-insensitive email duplicates, normalize addresses, map buyer/seller roles to user and review any admin grants. Existing records were not migrated.
 3. Chat HTTP access requires both participants' consent. The consent UI, Socket.IO message delivery and real admin dashboard are pending. The socket handshake checks identity. Client broadcast handlers are disabled.
 4. Validate Cloudinary and implement atomic exchange reservations. The current standalone database cannot test multi-document transactions. Test concurrent acceptance on a replica set. Review duplicate submissions and two-party completion in Phase 4.

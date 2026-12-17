@@ -1,3 +1,4 @@
+import { configureHost, serveClient } from './deployment.js';
 import express from 'express';
 import http from 'http';
 import { Server } from 'socket.io';
@@ -21,10 +22,7 @@ configurePhotos();
 const app = express();
 const server = http.createServer(app);
 
-const origin = process.env.FRONTEND_URL || 'http://localhost:5173';
-if (process.env.NODE_ENV === 'production' && (!process.env.SMTP_URL || !process.env.MAIL_FROM || !process.env.FRONTEND_URL)) {
-  throw new Error('Configure SMTP_URL, MAIL_FROM and FRONTEND_URL in production');
-}
+const origin = configureHost(app);
 const io = new Server(server, {
   cors: {
     origin, credentials: true,
@@ -66,6 +64,8 @@ app.get('/api/health', (req, res) => {
   const ready = mongoose.connection.readyState === 1;
   res.status(ready ? 200 : 503).json({ status: ready ? 'ok' : 'unavailable' });
 });
+
+serveClient(app);
 
 app.use((err, req, res, next) => {
   if (err.code === 11000) return res.status(409).json({ error: 'Already registered' });

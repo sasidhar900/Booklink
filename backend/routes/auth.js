@@ -1,6 +1,6 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
-import nodemailer from 'nodemailer';
+import { deliverLink } from '../mail.js';
 import { rateLimit } from 'express-rate-limit';
 import User from '../models/User.js';
 import { auth, wrap, start, logout, refresh, Session, secret, hash } from '../session.js';
@@ -33,15 +33,7 @@ async function sendLink(user, purpose) {
     digest: hash(code), expiresAt: new Date(Date.now() + minutes * 60000)
   } });
   const link = (process.env.FRONTEND_URL || 'http://localhost:5173') + '/' + purpose + '#' + code;
-  if (!process.env.SMTP_URL && process.env.NODE_ENV !== 'production') {
-    console.log('Local mail:', link);
-    return;
-  }
-  await nodemailer.createTransport(process.env.SMTP_URL).sendMail({
-    from: process.env.MAIL_FROM, to: user.email,
-    subject: purpose === 'verify' ? 'Verify your BookLink email' : 'Reset your BookLink password',
-    text: 'Open this link within ' + minutes + ' minutes.\n' + link
-  });
+  await deliverLink(user.email, purpose, link, minutes);
 }
 
 router.post('/register', limit(10), wrap(async (req, res) => {
