@@ -1,3 +1,4 @@
+import { RequestChat } from './Chat';
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { FiMapPin, FiArrowLeft } from 'react-icons/fi';
@@ -77,6 +78,7 @@ export default function BookDetails() {
         </> : !user?.accountVerified ? <Link className="btn" to={user ? '/settings' : '/login'}>{user ? 'Verify your email' : 'Sign in to make an offer'}</Link> : <>
           {book.mode !== 'Exchange only' && <Link className="btn" to={'/exchange/' + id + '?buy=1'}>Request to buy</Link>}
           {book.exchangeAvailable && <Link className="btn outline" to={'/exchange/' + id}>Offer exchange</Link>}
+          <RequestChat key={id} book={id}/>
         </>}
       </div>
       <p role="status">{message}</p>

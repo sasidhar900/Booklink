@@ -60,8 +60,10 @@ export const transactionAPI = {
 };
 
 export const chatAPI = {
-  getMessages: (exchangeId) => api.get(`/chats/${exchangeId}`),
-  sendMessage: (exchangeId, data) => api.post(`/chats/${exchangeId}/messages`, data),
+  list: () => api.get('/chats'),
+  request: data => api.post('/chats', data),
+  history: (id, before) => api.get('/chats/' + id, { params: { before } }),
+  post: (id, action, data = {}) => api.post('/chats/' + id + '/' + action, data),
 };
 
 export const reviewAPI = {

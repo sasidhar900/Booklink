@@ -17,7 +17,9 @@ import authRoutes from './routes/auth.js';
 import bookRoutes from './routes/books.js';
 import exchangeRoutes from './routes/exchanges.js';
 import transactionRoutes from './routes/transactions.js';
-import chatRoutes from './routes/chat.js';
+import { Conversation, Pair, Report } from './models/Conversation.js';
+import Message from './models/ChatMessage.js';
+import chatRoutes, { expireChats } from './routes/chat.js';
 import reviewRoutes from './routes/reviews.js';
 import adminRoutes from './routes/admin.js';
 
@@ -51,7 +53,7 @@ for (const key of ['MONGODB_URI', 'JWT_SECRET']) {
 try {
   await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
   reservationHours();
-  await Promise.all([Offer.init(), Deal.init(), Review.init()]);
+  await Promise.all([Offer.init(), Deal.init(), Review.init(), Conversation.init(), Pair.init(), Report.init(), Message.init()]);
   console.log('MongoDB connected');
 } catch (error) {
   console.error('MongoDB connection failed. Check MONGODB_URI and database availability.', error.name);
@@ -62,7 +64,7 @@ let sweeping = false;
 async function sweep() {
   if (sweeping) return;
   sweeping = true;
-  try { await expireReservations(); }
+  try { await Promise.all([expireReservations(), expireChats()]); }
   catch (err) { console.error('Could not check reservations', err.name); }
   finally { sweeping = false; }
 }
@@ -86,7 +88,7 @@ app.get('/api/health', (req, res) => {
 serveClient(app);
 
 app.use((err, req, res, next) => {
-  if (err.code === 20) return res.status(503).json({ error: 'Trading requires MongoDB replica set mode.' });
+  if (err.code === 20) return res.status(503).json({ error: 'Trades and chat require MongoDB replica set mode.' });
   if (err.code === 11000 && err.keyPattern?.targetBookId) return res.status(409).json({ error: 'You already have an active offer for this book.' });
   if (err.name === 'CastError') return res.status(400).json({ error: 'Invalid identifier' });
   if ([400, 403, 404, 409].includes(err.status) && !err.type) return res.status(err.status).json({ error: err.message });
@@ -104,6 +106,9 @@ io.use(async (socket, next) => {
     next();
   } catch { next(new Error('Unauthorized')); }
 });
+
+app.set('io', io);
+io.on('connection', socket => socket.join('user:' + socket.data.userId));
 
 const PORT = process.env.PORT || 4000;
 server.listen(PORT, process.env.HOST, () => {

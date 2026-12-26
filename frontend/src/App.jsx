@@ -16,10 +16,20 @@ import AccountLink from './pages/AccountLink';
 import Profile from './pages/Profile';
 import AdminPanel from './pages/AdminPanel';
 
+import Chat from './pages/Chat';
+import { useAuth } from './hooks/useAuth';
+import { Inbox, useSocket } from './hooks/useSocket';
+
+function Messages({ children }) {
+  const { user } = useAuth();
+  const inbox = useSocket(user?.accountVerified ? user.id : null);
+  return <Inbox.Provider value={inbox}>{children}</Inbox.Provider>;
+}
+
 function App() {
   return (
     <AuthProvider>
-      <BrowserRouter>
+      <Messages><BrowserRouter>
         <Navbar />
         <Routes>
           <Route path="/" element={<Home />} />
@@ -34,12 +44,12 @@ function App() {
           <Route path="/exchange/:id" element={<ProtectedRoute verified><ExchangeRequest /></ProtectedRoute>} />
           <Route path="/add-book" element={<ProtectedRoute verified><AddBook key="new"/></ProtectedRoute>} />
           <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-          <Route path="/chat/:exchangeId" element={<p className="p-8">Chat requires consent from both participants. Requests are coming soon.</p>} />
+          <Route path="/chat/:id?" element={<ProtectedRoute verified><Chat /></ProtectedRoute>} />
           <Route path="/profile/:userId" element={<Navigate to="/settings" replace />} />
           <Route path="/admin" element={<ProtectedRoute adminOnly verified><AdminPanel /></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
-      </BrowserRouter>
+      </BrowserRouter></Messages>
     </AuthProvider>
   );
 }

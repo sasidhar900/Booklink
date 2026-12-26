@@ -1,3 +1,4 @@
+import { useInbox } from '../hooks/useSocket';
 import React, { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { FiBookOpen, FiPlus, FiHeart, FiMenu, FiX, FiLogOut } from 'react-icons/fi';
@@ -5,6 +6,8 @@ import { useAuth } from '../hooks/useAuth';
 
 export default function Navbar() {
   const { user, logout } = useAuth();
+  const { threads } = useInbox();
+  const count = threads?.reduce((n, t) => n + t.unread + Number(t.status === 'pending' && t.recipient?._id === user?.id), 0);
   const [open, toggle] = useState(false);
   const navigate = useNavigate();
   async function leave() {
@@ -19,6 +22,7 @@ export default function Navbar() {
         {user ? <>
           <Link to="/books?saved=true"><FiHeart/> Saved</Link>
           <NavLink to="/dashboard">Dashboard</NavLink>
+          {user.accountVerified && <NavLink to="/chat" aria-live="polite">Messages{count > 0 ? " (" + count + ")" : ""}</NavLink>}
           <NavLink to="/settings">Settings</NavLink>
           <button onClick={leave}><FiLogOut/> Sign out</button>
         </> : <Link to="/login">Sign in</Link>}

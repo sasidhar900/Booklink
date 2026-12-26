@@ -1,45 +1,42 @@
-// src/hooks/useSocket.js
-import { useEffect, useRef } from "react";
-// Uncomment this when backend integration begins:
-// import { io } from "socket.io-client";
+import { createContext, useContext, useEffect, useState } from 'react';
+import { io } from 'socket.io-client';
+import { API_URL, chatAPI } from '../services/api';
 
-// Example: Replace with your real backend later!
-// const SOCKET_URL = "http://localhost:4000";
+export const Inbox = createContext(null);
+export const useInbox = () => useContext(Inbox);
 
-export function useSocket(onMessage) {
-  // Use a ref to hold socket instance
-  const socketRef = useRef(null);
-
+export function useSocket(userId) {
+  const [data, set] = useState(null);
+  const [revision, change] = useState(0);
+  const [error, fail] = useState(false);
   useEffect(() => {
-    // MOCK: Replace below with actual socket connection when backend is ready!
-    // socketRef.current = io(SOCKET_URL);
-
-    // For demo/mock: set up a polling interval instead
-    const interval = setInterval(() => {
-      // Simulate receiving a message
-      onMessage && onMessage({ sender: "Alice", message: "This is a demo chat message." });
-    }, 7000); // Every 7 seconds
-
-    // Uncomment for real socket.io setup!
-    /*
-    socketRef.current.on("message", (data) => {
-      if (onMessage) onMessage(data);
-    });
-    */
-
+    if (!userId) return;
+    let serial = 0;
+    async function refresh() {
+      const ticket = ++serial;
+      try {
+        const response = await chatAPI.list();
+        if (ticket === serial) {
+          set({ ...response.data, userId });
+          fail(false);
+        }
+      } catch { if (ticket === serial) fail(true); }
+    }
+    const socket = io(new URL(API_URL, location.href).origin, { withCredentials: true });
+    socket.on('connect', refresh);
+    socket.on('chat:update', refresh);
+    window.addEventListener('focus', refresh);
+    const timer = setInterval(() => {
+      if (!socket.connected) socket.connect();
+      refresh();
+    }, 30000);
+    refresh();
     return () => {
-      clearInterval(interval);
-      // Uncomment when using socket.io:
-      // socketRef.current?.disconnect();
+      ++serial;
+      socket.disconnect();
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
     };
-  }, [onMessage]);
-
-  // Sending a message
-  function sendMessage(message) {
-    // For mock/demo, do nothing or pass to callback
-    // For backend: socketRef.current.emit("message", { message });
-  }
-
-  // Return sendMessage function for components to use
-  return { sendMessage };
+  }, [userId, revision]);
+  return { ...(data?.userId === userId ? data : {}), error, retry: () => change(n => n + 1) };
 }

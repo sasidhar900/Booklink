@@ -149,3 +149,24 @@ button:disabled { opacity:.45; cursor:default }
 .dashboard .chips button { padding:10px }
 .dashboard fieldset,.trade>* { min-width:0 }
 @media(max-width:480px) { .trade-title { flex-wrap:wrap } .trade .actions label { width:100% } }
+
+.inbox {padding-block:2rem}
+.inbox h1,.inbox h2 {font: bold 2rem Georgia,serif;margin-bottom:1rem}
+.inbox h2 {font-size:1.45rem}
+.chat-grid {display:grid;grid-template-columns:minmax(14rem,30%) minmax(0,1fr);gap:1.5rem;overflow-wrap:anywhere}
+.chat-grid aside {max-height:70vh;overflow:auto}
+.chat-grid aside a,.chat-grid section,.chat-request form {display:block;padding:1rem;background:white;border:1px solid var(--line);border-radius:1rem;margin-bottom:.5rem}
+.chat-grid aside a[aria-current] {background:#e0efe5;border-color:var(--green)}
+.chat-grid strong,.chat-grid b,.chat-log small {display:block}
+.chat-grid b,.chat-controls button:not(.btn) {color:var(--rust)}
+.chat-grid section>a {text-decoration:underline}
+.chat-grid p {margin-block:1rem}
+.chat-controls {display:flex;gap:1rem;flex-wrap:wrap}
+.chat-request {width:100%}
+.chat-request summary {cursor:pointer}
+.chat-request select,.chat-request textarea,.inbox textarea {display:block;width:100%;padding:.7rem;border:1px solid #a4b6ac;border-radius:.6rem;margin:.5rem 0 1rem}
+.chat-log {height:40vh;overflow:auto;background:#f6f5ef;padding:1rem;margin:1rem 0;border-radius:1rem}
+.chat-log div {white-space:pre-wrap;width:fit-content;max-width:85%;padding:.75rem 1rem;margin-bottom:.65rem;border-radius:1rem;background:white}
+.chat-log .mine {margin-left:auto;background:var(--green);color:white}
+.chat-log small {font-size:.75rem;margin-top:.25rem;opacity:.85}
+@media(max-width:760px){.chat-grid{grid-template-columns:100%}.chat-grid aside{max-height:24vh}}

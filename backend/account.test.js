@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -9,6 +10,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import { Conversation } from './models/Conversation.js';
+import { expireChats } from './routes/chat.js';
 import Deal from './models/Transaction.js';
 import Book from './models/Book.js';
 import { expireReservations } from './trades.js';
@@ -58,6 +61,7 @@ test('account lifecycle and marketplace permissions', { timeout: 120000 }, async
       }
       return text.startsWith('{') ? JSON.parse(text) : text;
     }
+    request.cookies = () => Object.entries(jar).map(pair => pair.join('=')).join('; ');
     request.copy = () => client({ ...jar });
     return request;
   }
@@ -116,6 +120,56 @@ test('account lifecycle and marketplace permissions', { timeout: 120000 }, async
     await a('transactions/checkout/' + book._id, 400, {});
     await b('transactions/checkout/' + book._id, 400, { amount: 1 });
     assert.equal(await Deal.countDocuments(), 0);
+  });
+  await t.test('chat consent, live notifications, private history, receipts and blocking', async () => {
+    const { io } = createRequire(new URL('../frontend/package.json', import.meta.url))('socket.io-client');
+    const socket = io('http://127.0.0.1:' + port, { transports: ['websocket'], reconnection: false,
+      extraHeaders: { Origin: 'http://localhost:5173', Cookie: a.cookies() } });
+    try {
+      const signal = () => once(socket, 'chat:update', { signal: AbortSignal.timeout(4000) });
+      await once(socket, 'connect', { signal: AbortSignal.timeout(4000) });
+      const request = { book: book._id, reason: 'Book condition', intro: 'Any notes?' };
+      await a('chats', 403, request);
+      await b('chats', 400, { ...request, intro: 'x'.repeat(161) });
+      const notification = signal();
+      const path = 'chats/' + (await b('chats', 201, request)).id;
+      assert.deepEqual(await notification, []);
+      await b('chats', 409, request);
+      await b(path + '/decision', 403, { action: 'accept' });
+      await a(path, 403);
+      await b(path + '/messages', 403, { message: 'hello' });
+      await a(path + '/decision', 204, { action: 'accept' });
+      await a(path + '/decision', 409, { action: 'decline' });
+      await c(path, 403);
+      await c(path + '/messages', 403, { message: 'hello' });
+      await b(path + '/typing', 204, {});
+      assert.ok((await a(path, 200)).typingUntil);
+      const delivery = signal();
+      await b(path + '/messages', 201, { message: 'hello', receiverId: buyer.id });
+      await delivery;
+      assert.equal((await a('chats', 200)).threads[0].unread, 1);
+      const [msg] = (await a(path, 200)).messages;
+      assert.equal(msg.receiverId, owner.id);
+      assert.equal(msg.message, 'hello');
+      await a(path + '/read', 204, { through: msg.sequence });
+      assert.equal((await b(path, 200)).messages[0].isRead, true);
+      await a(path + '/report', 204, { reason: 'Test' });
+      await a(path + '/decision', 204, { action: 'block' });
+      await b(path + '/messages', 403, { message: 'again' });
+      await b(path, 403);
+      await b('chats', 403, request);
+      const declined = (await c('chats', 201, request)).id;
+      await a('chats/' + declined + '/decision', 204, { action: 'decline' });
+      await c('chats/' + declined, 403);
+      const second = (await a('books', 201, await withPhotos({ ...listing, title: 'Second' }))).book;
+      await b('chats', 403, { ...request, book: second._id });
+      const expired = (await c('chats', 201, { ...request, book: second._id })).id;
+      await Conversation.updateOne({ _id: expired }, { expires: new Date(0) });
+      await a('chats/' + expired + '/decision', 409, { action: 'accept' });
+      await expireChats();
+      assert.equal((await Conversation.findById(expired)).status, 'expired');
+      await Book.deleteOne({ _id: second._id });
+    } finally { socket.close(); }
   });
   await t.test('photos, damage disclosure, private drafts, search and saved books', async () => {
     await a('books', 400, listing);
