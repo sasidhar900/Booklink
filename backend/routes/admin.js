@@ -44,6 +44,7 @@ router.get('/analytics', async (req, res) => {
     const totalBooks = await Book.countDocuments();
     const totalTransactions = await Transaction.countDocuments();
     const revenue = await Transaction.aggregate([
+      { $match: { deliveryStatus: 'complete' } },
       { $group: { _id: null, total: { $sum: '$amount' } } }
     ]);
 
@@ -75,7 +76,7 @@ router.patch('/users/:userId/suspend', async (req, res) => {
 
 router.delete('/books/:bookId', async (req, res) => {
   try {
-    const book = await Book.findByIdAndDelete(req.params.bookId);
+    const book = await Book.findOneAndDelete({ _id: req.params.bookId, forSale: true });
     if (!book) return res.status(404).json({ error: 'Book not found' });
     await removePhotos(book.photos);
     res.json({ message: 'Book removed' });

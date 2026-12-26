@@ -24,4 +24,5 @@ const ReviewSchema = new mongoose.Schema({
 
 ReviewSchema.index({ reviewedUserId: 1, createdAt: -1 });
 
+ReviewSchema.index({ reviewerId: 1, transactionId: 1 }, { unique: true, partialFilterExpression: { transactionId: { $type: 'objectId' } } });
 export default mongoose.model('Review', ReviewSchema);

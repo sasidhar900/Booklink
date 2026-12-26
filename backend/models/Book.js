@@ -22,8 +22,9 @@ const BookSchema = new mongoose.Schema({
   mode: { type: String, required: true, enum: ['Sell only', 'Exchange only', 'Sell or exchange'], default: 'Sell or exchange' },
   preferred: short, acceptCash: { type: Boolean, default: true }, alternatives: Boolean,
   exchangeAvailable: { type: Boolean, default: true, index: true },
-  status: { type: String, required: true, enum: ['Draft', 'Published', 'Paused'], default: 'Published' },
-  // Existing transaction handlers clear both flags on completion. Only availability uses forSale.
+  status: { type: String, required: true, enum: ['Draft', 'Published', 'Paused', 'Reserved', 'Completed'], default: 'Published' },
+  reservationId: { type: mongoose.Schema.Types.ObjectId, ref: 'Transaction' },
+  offerSequence: Number,
   forSale: { type: Boolean, default: true, index: true },
   isActive: { type: Boolean, default: true, index: true }
 }, { timestamps: true, optimisticConcurrency: true });

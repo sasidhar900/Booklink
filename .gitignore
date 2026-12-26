@@ -14,3 +14,4 @@ __pycache__/
 /.mongo-data/
 
 /backend/uploads/
+/.mongo-replica/

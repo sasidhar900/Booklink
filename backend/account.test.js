@@ -3,16 +3,19 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { MongoMemoryServer } from 'mongodb-memory-server-core';
+import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import mongoose from 'mongoose';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import Deal from './models/Transaction.js';
+import Book from './models/Book.js';
+import { expireReservations } from './trades.js';
 import User from './models/User.js';
 
 test('account lifecycle and marketplace permissions', { timeout: 120000 }, async t => {
-  const db = await MongoMemoryServer.create();
+  const db = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   const uploads = await mkdtemp(join(tmpdir(), 'booklink-'));
   const uri = db.getUri('accounts_test');
   const server = spawn(process.execPath, ['server.js'], { env: {
@@ -46,6 +49,7 @@ test('account lifecycle and marketplace permissions', { timeout: 120000 }, async
         body: body instanceof FormData ? body : JSON.stringify(body)
       });
       const text = await res.text();
+      if (expected === null) return res.status;
       assert.equal(res.status, expected, method + ' ' + path + ' returned ' + res.status);
       for (const item of res.headers.getSetCookie()) {
         assert.match(item, /HttpOnly/);
@@ -99,7 +103,7 @@ test('account lifecycle and marketplace permissions', { timeout: 120000 }, async
     await b('books/' + book._id, 403, { price: 50 }, 'PATCH');
     const changed = await a('books/' + book._id, 200, { ownerId: buyer.id, price: 70 }, 'PATCH');
     assert.equal(changed.book.ownerId, owner.id);
-    const request = { targetBookId: book._id, requesterId: owner.id, extraAmount: 50 };
+    const request = { targetBookId: book._id, requesterId: owner.id, extraAmount: 70 };
     await a('exchanges', 400, request);
     await b('exchanges', 403, { ...request, offeredBookId: book._id });
     offer = (await b('exchanges', 201, request)).exchange;
@@ -107,18 +111,11 @@ test('account lifecycle and marketplace permissions', { timeout: 120000 }, async
     await c('exchanges/' + offer._id, 403);
     await b('exchanges/' + offer._id + '/accept', 403, {});
     await a('chats/' + offer._id, 403);
-    await a('exchanges/' + offer._id + '/counter', 200, { extraAmount: 55 });
-    await a('exchanges/' + offer._id + '/counter-accept', 403, {});
-    await b('exchanges/' + offer._id + '/counter-decline', 200, {});
+    await a('exchanges/' + offer._id + '/counter', 400, { revision: 1, extraAmount: 55 });
+    await a('exchanges/' + offer._id + '/decline', 200, { revision: 1 });
     await a('transactions/checkout/' + book._id, 400, {});
-    const deal = (await b('transactions/checkout/' + book._id, 201, { amount: 1 })).transaction;
-    assert.equal(deal.amount, 70);
-    await c('transactions/' + deal._id, 404);
-    await b('reviews', 403, { transactionId: deal._id, rating: 4 });
-    await b('transactions/' + deal._id + '/dispatch', 404, {}, 'PATCH');
-    await a('transactions/' + deal._id + '/dispatch', 200, {}, 'PATCH');
-    await b('transactions/' + deal._id + '/received', 200, {}, 'PATCH');
-    await b('reviews', 201, { transactionId: deal._id, rating: 4 });
+    await b('transactions/checkout/' + book._id, 400, { amount: 1 });
+    assert.equal(await Deal.countDocuments(), 0);
   });
   await t.test('photos, damage disclosure, private drafts, search and saved books', async () => {
     await a('books', 400, listing);
@@ -151,6 +148,77 @@ test('account lifecycle and marketplace permissions', { timeout: 120000 }, async
     assert.equal((await b('books?matches=true', 200)).total, 0);
     await b(path, 403, undefined, 'DELETE');
     await a(path, 204, undefined, 'DELETE');
+  });
+  await t.test('cash direction, stale replies, atomic swap and protected confirmations', async () => {
+    const second = (await b('books', 201, await withPhotos(listing))).book;
+    const data = { targetBookId: book._id, offeredBookId: second._id, extraAmount: 15, payer: 'seller' };
+    const offer = (await b('exchanges', 201, data)).exchange;
+    assert.equal(offer.payerId, owner.id);
+    await b('exchanges', 409, data);
+    const path = 'exchanges/' + offer._id;
+    await a(path + '/counter', 200, { revision: 1, extraAmount: 5, payer: 'requester' });
+    await a(path + '/accept', 403, { revision: 2 });
+    await b(path + '/accept', 409, { revision: 1 });
+    const rival = (await c('transactions/checkout/' + second._id, 201, {})).exchange;
+    const { transaction: deal, exchange } = await b(path + '/accept', 200, { revision: 2 });
+    assert.equal(exchange.history.length, 2);
+    assert.equal(deal.payerId, buyer.id);
+    assert.equal(deal.receiverId, owner.id);
+    assert.equal(deal.amount, 5);
+    assert.equal((await c('exchanges/' + rival._id, 200)).status, 'finalized');
+    assert.equal(await Book.countDocuments({ reservationId: deal._id, forSale: false }), 2);
+    await guest('books/' + book._id, 404);
+    await a('books/' + book._id, 409, { price: 1 }, 'PATCH');
+    const tx = 'transactions/' + deal._id;
+    await c(tx, 404);
+    await c(tx + '/confirm', 403, {});
+    await b(tx + '/confirm', 200, {});
+    await b(tx + '/confirm', 200, {});
+    await a(tx + '/cancel', 409, {});
+    await b('reviews', 403, { transactionId: deal._id, rating: 4 });
+    assert.equal((await a(tx + '/confirm', 200, {})).transaction.deliveryStatus, 'complete');
+    assert.equal(await Book.countDocuments({ status: 'Completed', forSale: false }), 2);
+    await b('reviews', 201, { transactionId: deal._id, rating: 4 });
+    await b('reviews', 409, { transactionId: deal._id, rating: 4 });
+  });
+  await t.test('competing buyers and duplicate acceptance retries', async () => {
+    const target = (await a('books', 201, await withPhotos({ ...listing, negotiable: true }))).book;
+    const checkout = 'transactions/checkout/' + target._id;
+    const first = (await b(checkout, 201, { amount: 80 })).exchange;
+    const other = (await c(checkout, 201, {})).exchange;
+    const accept = offer => a('exchanges/' + offer._id + '/accept', null, { revision: 1 });
+    const results = await Promise.all([accept(first), accept(other)]);
+    assert.deepEqual([...results].sort(), [200, 409]);
+    const winner = [first, other][results.indexOf(200)];
+    assert.deepEqual(await Promise.all([accept(winner), accept(winner)]), [200, 200]);
+    assert.equal(await Deal.countDocuments({ bookId: target._id }), 1);
+    const deal = await Deal.findOne({ bookId: target._id });
+    await a('transactions/' + deal.id + '/cancel', 200, {});
+    await guest('books/' + target._id, 200);
+  });
+  await t.test('failed second claim rolls back, cancellation and timeout release both books', async () => {
+    const target = (await a('books', 201, await withPhotos(listing))).book;
+    const offered = (await b('books', 201, await withPhotos(listing))).book;
+    const swap = async () => (await b('exchanges', 201, { targetBookId: target._id, offeredBookId: offered._id })).exchange;
+    const stale = await swap();
+    await b('books/' + offered._id, 200, { price: 130 }, 'PATCH');
+    await a('exchanges/' + stale._id + '/accept', 409, { revision: 1 });
+    assert.equal(await Deal.countDocuments({ bookId: target._id }), 0);
+    await guest('books/' + target._id, 200);
+    await b('exchanges/' + stale._id + '/withdraw', 200, { revision: 1 });
+    for (const outcome of ['cancelled', 'expired', 'disputed']) {
+      const offer = await swap();
+      const deal = (await a('exchanges/' + offer._id + '/accept', 200, { revision: 1 })).transaction;
+      const tx = 'transactions/' + deal._id;
+      if (outcome === 'cancelled') await b(tx + '/cancel', 200, {});
+      else {
+        if (outcome === 'disputed') await a(tx + '/confirm', 200, {});
+        await Deal.updateOne({ _id: deal._id }, { expiresAt: new Date(0) });
+        await expireReservations();
+      }
+      assert.equal((await Deal.findById(deal._id)).deliveryStatus, outcome);
+      assert.equal(await Book.countDocuments({ _id: { $in: [target._id, offered._id] }, forSale: true }), outcome === 'disputed' ? 0 : 2);
+    }
   });
   await t.test('rotation, revocation, reset and suspension', async () => {
     const old = a.copy();

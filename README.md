@@ -17,17 +17,10 @@ The local backend/.env has already been created on the audit machine. For a fres
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
 
-Start a local MongoDB server on port 27017. On the audit machine, use the cached binary in a separate PowerShell terminal.
+Run these commands from the repository root in separate terminals. The backend launches a single-node MongoDB replica set on loopback port 27018 for transactions. It overrides MONGODB_URI for this process and stores data in .mongo-replica, separate from the old standalone database. The first run may download MongoDB.
 
 ```powershell
-New-Item -ItemType Directory -Force .mongo-data
-& "$HOME/.cache/mongodb-binaries/mongod-x64-win32-7.0.24.exe" --dbpath .mongo-data --bind_ip 127.0.0.1
-```
-
-In two more terminals from the repository root, run one command per terminal.
-
-```powershell
-npm.cmd run dev --prefix backend
+npm.cmd run dev:replica --prefix backend
 npm.cmd run dev --prefix frontend
 ```
 
@@ -93,5 +86,15 @@ Local checks use a disposable database, mock email responses and dummy cloud set
 1. Use NODE_ENV=production, HTTPS, a strong JWT_SECRET, a mail provider and MAIL_FROM. Use the Render origin or set FRONTEND_URL to an exact origin without a trailing slash. Serve the API on the same site as the frontend for Strict cookies. Leave VITE_API_URL unset for same-origin hosting. Verify real delivery and proxy settings. Rate limiting currently uses process-local IP counters.
 2. Before importing legacy accounts, reconcile case-insensitive email duplicates, normalize addresses, map buyer/seller roles to user and review any admin grants. Existing records were not migrated.
 3. Chat HTTP access requires both participants' consent. The consent UI, Socket.IO message delivery and real admin dashboard are pending. The socket handshake checks identity. Client broadcast handlers are disabled.
-4. Validate Cloudinary and implement atomic exchange reservations. The current standalone database cannot test multi-document transactions. Test concurrent acceptance on a replica set. Review duplicate submissions and two-party completion in Phase 4.
+4. Validate Cloudinary and repeat the reservation tests on an isolated hosted replica set.
 5. The seed script and frontend ESLint setup are still missing. Live Google Books results, mail delivery, sockets and public deployment remain unverified.
+
+## Phase 4 · Offers and handoffs
+
+Send a purchase request or offer a published exchange book. For a cash adjustment choose who pays. BookLink records the agreement in rupees. Payment happens offline. Check Dashboard for incoming requests, sent offers and handoffs. The dashboard refreshes every 20 seconds.
+
+Each counteroffer changes the revision so a delayed response cannot accept older terms. Acceptance claims all involved listings and closes competing requests in one MongoDB transaction. If either claim fails, both roll back. Retrying acceptance cannot create another deal.
+
+Either participant can cancel before the first confirmation. The default deadline is 48 hours (RESERVATION_HOURS). A minute-by-minute check releases unconfirmed reservations and holds partially confirmed ones for manual review. Both confirmations are required for completion and reviews.
+
+Local checks covered concurrent buyers, rollback, retries and expiry. In a browser, two fictional accounts exchanged books with a ₹50 adjustment. The first confirmation left the deal reserved and the second enabled reviews.

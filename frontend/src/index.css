@@ -134,3 +134,18 @@ button:disabled { opacity:.45; cursor:default }
   .thumbs img { width:45px; height:52px }
   .editor-bar .actions { gap:8px }
 }
+
+.trade-form,.dashboard { max-width:850px }
+.trade { display:grid; gap:16px; overflow-wrap:anywhere }
+.trade label { display:grid; gap:6px; min-width:0 }
+.trade summary { cursor:pointer; color:var(--green); font-weight:600 }
+.trade details p { margin-top:8px; font-size:14px }
+.trade a:not(.btn),.trade-title h3 a { text-decoration:underline; text-underline-offset:4px }
+.trade-title { display:flex; gap:16px; align-items:center; overflow-wrap:anywhere }
+.trade-title img { width:62px; height:84px; object-fit:contain; background:#f0efe6; border-radius:6px }
+.trade .actions { align-items:end }
+.trade-state { background:#eff3e6; color:#205546; padding:5px 12px; border-radius:18px; text-transform:capitalize; font-size:14px }
+.dashboard .chips a[aria-current=page] { color:white; background:var(--green) }
+.dashboard .chips button { padding:10px }
+.dashboard fieldset,.trade>* { min-width:0 }
+@media(max-width:480px) { .trade-title { flex-wrap:wrap } .trade .actions label { width:100% } }

@@ -1,48 +1,28 @@
 import mongoose from 'mongoose';
 
-const TransactionSchema = new mongoose.Schema({
-  buyerId: { 
-    type: mongoose.Schema.Types.ObjectId, 
-    ref: 'User', 
-    index: true,
-    required: true 
-  },
-  sellerId: { 
-    type: mongoose.Schema.Types.ObjectId, 
-    ref: 'User', 
-    index: true,
-    required: true 
-  },
-  bookId: { 
-    type: mongoose.Schema.Types.ObjectId, 
-    ref: 'Book', 
-    index: true,
-    required: true 
-  },
-  exchangeRequestId: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'ExchangeRequest'
-  },
-  amount: { type: Number, required: true },
-  transactionType: { type: String, enum: ['buy', 'exchange'], default: 'buy' },
-  paymentStatus: { 
-    type: String, 
-    enum: ['created', 'authorized', 'captured', 'refunded', 'released'], 
-    default: 'created',
-    index: true 
-  },
-  deliveryStatus: { 
-    type: String, 
-    enum: ['pending', 'dispatched', 'received', 'disputed', 'complete'], 
-    default: 'pending',
-    index: true 
-  },
-  provider: { type: String, enum: ['stripe', 'razorpay', 'none'], default: 'stripe' },
-  providerRef: { type: String },
-  createdAt: { type: Date, default: Date.now, index: -1 }
+const ref = (model, required = true) => ({ type: mongoose.Schema.Types.ObjectId, ref: model, required });
+const schema = new mongoose.Schema({
+  buyerId: ref('User'),
+  sellerId: ref('User'),
+  bookId: ref('Book'),
+  offeredBookId: ref('Book', false),
+  targetTitle: String,
+  offeredTitle: String,
+  exchangeRequestId: ref('ExchangeRequest'),
+  amount: { type: Number, required: true, min: 0 },
+  payerId: ref('User', false),
+  receiverId: ref('User', false),
+  currency: { type: String, default: 'INR' },
+  transactionType: { type: String, enum: ['buy', 'exchange'], required: true },
+  deliveryStatus: { type: String, enum: ['reserved', 'complete', 'cancelled', 'expired', 'disputed'], required: true },
+  confirmations: [ref('User')],
+  expiresAt: { type: Date, required: true },
+  endedAt: Date
 }, { timestamps: true });
 
-TransactionSchema.index({ sellerId: 1, createdAt: -1 });
-TransactionSchema.index({ buyerId: 1, createdAt: -1 });
-
-export default mongoose.model('Transaction', TransactionSchema);
+schema.index({ exchangeRequestId: 1 }, { unique: true, partialFilterExpression: { exchangeRequestId: { $type: 'objectId' } } });
+schema.index({ sellerId: 1, createdAt: -1 });
+schema.index({ buyerId: 1, createdAt: -1 });
+// A TTL index would delete the record without releasing the books.
+schema.index({ deliveryStatus: 1, expiresAt: 1 });
+export default mongoose.model('Transaction', schema);

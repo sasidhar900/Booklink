@@ -1,163 +1,88 @@
-import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { exchangeAPI, bookAPI } from '../services/api';
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
+import { bookAPI, exchangeAPI, transactionAPI } from '../services/api';
+import { photoURL, price } from '../components/BookCard';
+
+export function MoneyFields({ swap, requester, value, change, allowCash = true }) {
+  if (swap && !allowCash) return <p>Book-for-book exchange only.</p>;
+  return <div className="fields">
+    <label>{swap ? 'Cash adjustment (₹)' : 'Purchase amount (₹)'}
+      <input type="number" required min={swap ? 0 : 0.01} max="10000000" step="0.01" value={value.amount}
+        onChange={e => change({ ...value, amount: e.target.value })}/>
+    </label>
+    {swap && Number(value.amount) > 0 && <label>Who pays the difference?
+      <select value={value.payer} onChange={e => change({ ...value, payer: e.target.value })}>
+        <option value="requester">{requester ? 'I pay' : 'The requester pays'}</option>
+        <option value="seller">{requester ? 'The owner pays' : 'I pay'}</option>
+      </select>
+    </label>}
+  </div>;
+}
 
 export default function ExchangeRequest() {
-  const { id } = useParams(); // The book being requested
-  const navigate = useNavigate();
+  const { id } = useParams();
+  const [params] = useSearchParams();
+  const swap = !params.has('buy');
   const { user } = useAuth();
+  const navigate = useNavigate();
+  const [target, setTarget] = useState();
+  const [books, setBooks] = useState([]);
+  const [selected, choose] = useState('');
+  const [money, change] = useState({ amount: 0, payer: 'requester' });
+  const [error, warn] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const [targetBook, setTargetBook] = useState(null);
-  const [myBooks, setMyBooks] = useState([]);
-  const [form, setForm] = useState({
-    offerBookId: '',
-    offerMoney: '',
-    notes: '',
-  });
-  const [error, setError] = useState(null);
-  const [loading, setLoading] = useState(false);
-
-  // Helper for robust Mongoose ID comparison
-  const idEq = (a, b) => String(a) === String(b);
-
-  // Fetch target book (the book to exchange for)
   useEffect(() => {
-    async function fetchBook() {
-      try {
-        const res = await bookAPI.getById(id);
-        setTargetBook(res.data);
-      } catch {
-        setError('Could not load book');
-      }
-    }
-    fetchBook();
-  }, [id]);
+    let active = true;
+    Promise.all([bookAPI.getById(id), swap ? bookAPI.getUserBooks(user.id) : null])
+      .then(([{ data }, mine]) => {
+        if (!active) return;
+        if (data.ownerId?._id === user.id || !data.forSale || !data.isActive ||
+            (swap ? !data.exchangeAvailable : data.mode === 'Exchange only')) {
+          return warn('This offer type is unavailable for this listing.');
+        }
+        setTarget(data);
+        change({ amount: swap ? 0 : data.price, payer: 'requester' });
+        setBooks((mine?.data.books || []).filter(b => b.isActive && b.forSale && b.exchangeAvailable));
+      }).catch(() => { if (active) warn('Could not load the listing.'); });
+    return () => { active = false; };
+  }, [id, user.id, swap]);
 
-  // Fetch user's own books for offer selection
-  useEffect(() => {
-    async function fetchMyBooks() {
-      if (!user) return;
-      try {
-        const res = await bookAPI.getUserBooks(user._id);
-        // Exclude the target book (can't offer the same book being requested)
-        const filtered = res.data.books
-          ? res.data.books.filter(b => b._id !== id && b.isActive && b.forSale && b.exchangeAvailable)
-          : [];
-        setMyBooks(filtered);
-      } catch {
-        setError('Could not load your books for exchange');
-      }
-    }
-    fetchMyBooks();
-  }, [user, id]);
-
-  // Check if user is owner
-  const isOwner = user && targetBook && (
-    (targetBook.ownerId?._id && user._id === targetBook.ownerId._id) ||
-    (typeof targetBook.ownerId === 'string' && user._id === targetBook.ownerId)
-  );
-
-  const handleChange = e => {
-    const { name, value } = e.target;
-    setForm(f => ({ ...f, [name]: value }));
-  };
-
-  const handleSubmit = async e => {
-    e.preventDefault();
-
-    // Prevent self-request (shouldn't be possible, but extra safe)
-    if (isOwner) {
-      setError('You cannot request your own book!');
-      return;
-    }
-
-    if (!form.offerBookId && (!form.offerMoney || targetBook.mode === 'Exchange only')) {
-      setError('Select an available book for exchange.');
-      return;
-    }
-    setLoading(true);
-    setError(null);
+  async function submit(event) {
+    event.preventDefault();
+    const message = new FormData(event.currentTarget).get('message');
+    setBusy(true);
     try {
-      await exchangeAPI.create({
-        targetBookId: id,
-        offeredBookId: form.offerBookId || undefined,
-        extraAmount: form.offerMoney || 0,
-        message: form.notes,
+      if (swap) await exchangeAPI.create({
+        targetBookId: id, offeredBookId: selected, extraAmount: Number(money.amount), payer: money.payer, message
       });
-      alert('Exchange request sent to the seller!');
-      navigate(`/books/${id}`);
-    } catch (err) {
-      setError(
-        err.response?.data?.error ||
-        'Could not send exchange request. Please make sure you are logged in and all fields are filled correctly.'
-      );
-    }
-    setLoading(false);
-  };
-
-  if (!targetBook && !error) return <div className="py-12 text-center">Loading...</div>;
-  if (error && !targetBook) return <div className="text-red-600 py-12 text-center">{error}</div>;
-
-  return (
-    <div className="max-w-xl mx-auto px-4 py-12">
-      <h2 className="text-2xl font-bold text-gray-800 mb-6">
-        Exchange Request for "{targetBook.title}"
-      </h2>
-      {isOwner ? (
-        <div className="bg-red-100 text-red-700 p-6 rounded-xl text-center font-semibold">
-          You cannot request your own book!
-        </div>
-      ) : (
-        <form className="bg-white p-8 rounded-xl shadow-lg space-y-4" onSubmit={handleSubmit}>
-          <label className="block mb-2 font-medium">
-            Book you offer (select one from your collection)
-            <select
-              name="offerBookId"
-              value={form.offerBookId}
-              onChange={handleChange}
-              className="w-full border px-3 py-2 rounded mt-1"
-            >
-              <option value="">Select your book...</option>
-              {myBooks.map(book => (
-                <option key={book._id} value={book._id}>
-                  {book.title} by {book.author}
-                </option>
-              ))}
-            </select>
-          </label>
-          {targetBook.acceptCash && <>
-          <div className="text-xs text-gray-500 mb-2">
-            Additional money (optional)
-          </div>
-          <input
-            name="offerMoney"
-            value={form.offerMoney}
-            onChange={handleChange}
-            className="w-full border px-3 py-2 rounded"
-            type="number"
-            min="0"
-            placeholder="Money you offer (optional)"
-          />
-          </>}
-          <textarea
-            name="notes"
-            value={form.notes}
-            onChange={handleChange}
-            className="w-full border px-3 py-2 rounded"
-            placeholder="Extra message (optional)"
-            rows={3}
-          />
-          <button
-            type="submit"
-            className="w-full bg-blue-600 text-white font-bold py-2 rounded hover:bg-blue-700 mt-4"
-            disabled={loading}
-          >
-            {loading ? "Sending..." : "Send Exchange Request"}
-          </button>
-          {error && <div className="text-red-600 text-center mt-2">{error}</div>}
-        </form>
-      )}
-    </div>
-  );
+      else await transactionAPI.checkout(id, { amount: Number(money.amount), message });
+      navigate('/dashboard?view=sent');
+    } catch (err) { warn(err.response?.data?.error || 'Could not submit. Check your dashboard before retrying.'); }
+    finally { setBusy(false); }
+  }
+  if (!target) return <p className="wrap py-12">{error || 'Loading listing…'}</p>;
+  return <main className="wrap market trade-form">
+    <Link className="back" to={'/books/' + id}>← Back to listing</Link>
+    <h1 className="heading">{swap ? 'Offer an exchange' : 'Request to buy'}</h1>
+    <form className="panel trade" onSubmit={submit}>
+      <div className="trade-title">
+        {target.imageURL && <img src={photoURL(target.imageURL)} alt=""/>}
+        <div><h2>{target.title}</h2><p>{target.ownerId?.name} · {target.city} · {price(target)}</p></div>
+      </div>
+      {swap && (books.length ? <label>Your book
+        <select required value={selected} onChange={e => choose(e.target.value)}>
+          <option value="">Select an available book</option>
+          {books.map(b => <option key={b._id} value={b._id}>{b.title} · {b.condition}</option>)}
+        </select>
+      </label> : <p>You need a published book available for exchange. <Link to="/add-book">List a book</Link></p>)}
+      {swap || target.negotiable ? <MoneyFields swap={swap} requester value={money} change={change} allowCash={target.acceptCash}/>
+        : <p>The seller has set a fixed price of {price(target)}.</p>}
+      <label>Message (optional)<textarea name="message" rows={3} maxLength={500} placeholder="Suggest a convenient pickup time or ask about the book."/></label>
+      <p className="muted">The {swap ? 'books stay' : 'book stays'} available until the offer is accepted. Settle any payment in person at pickup.</p>
+      {error && <p role="alert" className="danger">{error}</p>}
+      <button className="btn" disabled={busy || (swap && !selected)}>{busy ? 'Sending…' : 'Send request'}</button>
+    </form>
+  </main>;
 }

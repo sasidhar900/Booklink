@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { FiMapPin, FiArrowLeft } from 'react-icons/fi';
 import { useAuth } from '../hooks/useAuth';
-import { bookAPI, transactionAPI } from '../services/api';
+import { bookAPI } from '../services/api';
 import { Save, photoURL, price } from '../components/BookCard';
 
 export function Listing({ book, children }) {
@@ -42,7 +42,7 @@ export default function BookDetails() {
   const [book, update] = useState();
   const [message, show] = useState('');
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
+
   useEffect(() => {
     let current = true;
     bookAPI.getById(id).then(res => { if (current) update(res.data); })
@@ -54,11 +54,7 @@ export default function BookDetails() {
     setBusy(true);
     try {
       if (action === 'Delete') { await bookAPI.delete(id); navigate('/dashboard'); }
-      else if (action === 'Buy') {
-        await transactionAPI.checkout(id, {});
-        setSent(true);
-        show('Purchase recorded. See your dashboard.');
-      } else {
+      else {
         await bookAPI.update(id, { status: action });
         update({ ...book, status: action });
         show('');
@@ -72,14 +68,14 @@ export default function BookDetails() {
     {!book ? <p>{message || 'Loading…'}</p> : <Listing book={book}>
       <div className="actions">
         {owner ? <>
-          <b>{book.forSale ? book.status : 'Unavailable'}</b>
+          <b>{book.status}</b>
           {book.forSale && <>
             <Link className="btn" to={'/books/' + id + '/edit'}>Edit listing</Link>
             {book.status !== 'Draft' && <button disabled={busy} className="btn outline" onClick={() => act(book.status === 'Published' ? 'Paused' : 'Published')}>{book.status === 'Published' ? 'Pause' : 'Resume'}</button>}
             <button disabled={busy} className="danger" onClick={() => act('Delete')}>Delete</button>
           </>}
         </> : !user?.accountVerified ? <Link className="btn" to={user ? '/settings' : '/login'}>{user ? 'Verify your email' : 'Sign in to make an offer'}</Link> : <>
-          {book.mode !== 'Exchange only' && <button disabled={busy || sent} className="btn" onClick={() => act('Buy')}>Request to buy</button>}
+          {book.mode !== 'Exchange only' && <Link className="btn" to={'/exchange/' + id + '?buy=1'}>Request to buy</Link>}
           {book.exchangeAvailable && <Link className="btn outline" to={'/exchange/' + id}>Offer exchange</Link>}
         </>}
       </div>

@@ -102,13 +102,14 @@ function check(ok, message) {
 }
 function applyFields(book, data, count) {
   for (const key of editable) if (Object.hasOwn(data, key)) book.set(key, data[key]);
-  check(book.status && Array.isArray(book.defects), 'Choose a valid listing status and condition.');
+  check(['Draft', 'Paused', 'Published'].includes(book.status) && Array.isArray(book.defects), 'Choose a valid listing status and condition.');
   book.isActive = book.status === 'Published';
   book.exchangeAvailable = book.mode !== 'Sell only';
   if (book.mode === 'Exchange only') book.price = null;
   book.isbn = (book.isbn || '').replace(/[\s-]/g, '').toUpperCase();
   check(book.title, 'Give the listing a title.');
   if (!book.isActive) return;
+  check(!book.price || Number(book.price.toFixed(2)) === book.price, 'Use at most two decimal places.');
   if (!book.defects.length) book.damageNotes = '';
   check(book.author && book.city && book.category && book.condition && book.mode, 'Add an author, city, category, condition and listing preference.');
   check(!book.isbn || /^(\d{9}[\dX]|\d{13})$/.test(book.isbn), 'Enter a 10 or 13 character ISBN or leave it blank.');

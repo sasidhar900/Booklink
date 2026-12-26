@@ -29,14 +29,9 @@ export const exchangeAPI = {
   getAll: () => api.get('/exchanges'),
   getById: (id) => api.get(`/exchanges/${id}`),
   create: (data) => api.post('/exchanges', data),
-  accept: (id) => api.post(`/exchanges/${id}/accept`),
-  counter: (id, data) => api.post(`/exchanges/${id}/counter`, data),
-  decline: (id) => api.post(`/exchanges/${id}/decline`),
-  getIncoming: (userId) => api.get(`/exchanges/incoming/${userId}`),
-  getOutgoing: (userId) => api.get(`/exchanges/outgoing/${userId}`),
-  // NEW: Buyer actions on seller counter-offer
-  acceptCounter: (id) => api.post(`/exchanges/${id}/counter-accept`),
-  declineCounter: (id) => api.post(`/exchanges/${id}/counter-decline`),
+  getIncoming: id => api.get('/exchanges/incoming/' + id),
+  getOutgoing: id => api.get('/exchanges/outgoing/' + id),
+  respond: (id, action, data) => api.post('/exchanges/' + id + '/' + action, data),
 };
 
 export const authAPI = {
@@ -61,8 +56,7 @@ export const transactionAPI = {
   getById: (id) => api.get(`/transactions/${id}`),
   getByUser: (userId) => api.get(`/transactions/user/${userId}`),
   checkout: (bookId, data) => api.post(`/transactions/checkout/${bookId}`, data),
-  dispatch: (id) => api.patch(`/transactions/${id}/dispatch`),
-  received: (id) => api.patch(`/transactions/${id}/received`),
+  handoff: (id, action) => api.post('/transactions/' + id + '/' + action),
 };
 
 export const chatAPI = {

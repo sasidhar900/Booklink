@@ -8,6 +8,11 @@ import { auth, verified, admin, identify } from './session.js';
 import dotenv from 'dotenv';
 
 import { configurePhotos } from './photos.js';
+import { expireReservations, reservationHours } from './trades.js';
+import Offer from './models/ExchangeRequest.js';
+import Deal from './models/Transaction.js';
+import Review from './models/Review.js';
+
 import authRoutes from './routes/auth.js';
 import bookRoutes from './routes/books.js';
 import exchangeRoutes from './routes/exchanges.js';
@@ -45,11 +50,24 @@ for (const key of ['MONGODB_URI', 'JWT_SECRET']) {
 // Avoid accepting requests that would sit in Mongoose's connection queue.
 try {
   await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
+  reservationHours();
+  await Promise.all([Offer.init(), Deal.init(), Review.init()]);
   console.log('MongoDB connected');
 } catch (error) {
   console.error('MongoDB connection failed. Check MONGODB_URI and database availability.', error.name);
   process.exit(1);
 }
+
+let sweeping = false;
+async function sweep() {
+  if (sweeping) return;
+  sweeping = true;
+  try { await expireReservations(); }
+  catch (err) { console.error('Could not check reservations', err.name); }
+  finally { sweeping = false; }
+}
+await sweep();
+setInterval(sweep, 60000).unref();
 
 // Routes
 app.use('/api/auth', authRoutes);
@@ -68,6 +86,10 @@ app.get('/api/health', (req, res) => {
 serveClient(app);
 
 app.use((err, req, res, next) => {
+  if (err.code === 20) return res.status(503).json({ error: 'Trading requires MongoDB replica set mode.' });
+  if (err.code === 11000 && err.keyPattern?.targetBookId) return res.status(409).json({ error: 'You already have an active offer for this book.' });
+  if (err.name === 'CastError') return res.status(400).json({ error: 'Invalid identifier' });
+  if ([400, 403, 404, 409].includes(err.status) && !err.type) return res.status(err.status).json({ error: err.message });
   if (err.code === 11000) return res.status(409).json({ error: 'Already registered' });
   if (err.status === 400 || err.name === 'ValidationError') return res.status(400).json({ error: 'Invalid input' });
   res.status(500).json({ error: 'Request failed' });

@@ -15,6 +15,7 @@ router.get('/:userId', async (req, res) => {
     
     res.json(reviews);
   } catch (err) {
+    if (err.code === 11000) return res.sendStatus(409);
     res.status(500).json({ error: err.message });
   }
 });
@@ -25,7 +26,7 @@ router.post('/', auth, verified, async (req, res) => {
     if (typeof transactionId !== 'string') return res.sendStatus(400);
     const reviewerId = req.user.id;
     const deal = await Transaction.findOne({
-      _id: transactionId, deliveryStatus: { $in: ['received', 'complete'] },
+      _id: transactionId, deliveryStatus: 'complete',
       $or: [{ buyerId: reviewerId }, { sellerId: reviewerId }]
     });
     if (!deal) return res.sendStatus(403);
