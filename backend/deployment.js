@@ -30,8 +30,9 @@ export function configureHost(app) {
 }
 
 export function serveClient(app) {
-  if (process.env.NODE_ENV !== 'production') return;
-  const dist = fileURLToPath(new URL('../frontend/dist/', import.meta.url));
+  const demo = process.env.NODE_ENV === 'demo';
+  if (!demo && process.env.NODE_ENV !== 'production') return;
+  const dist = fileURLToPath(new URL(demo ? '../frontend/dist-demo/' : '../frontend/dist/', import.meta.url));
   const index = join(dist, 'index.html');
   if (!existsSync(index)) throw new Error('Missing frontend build. Run npm run build --prefix frontend.');
   app.use('/api', (req, res) => res.status(404).json({ error: 'Unknown API route' }));
@@ -40,4 +41,11 @@ export function serveClient(app) {
     if (req.path.startsWith('/assets/') || !req.accepts('html')) return next();
     res.set('Cache-Control', 'no-cache').sendFile(index);
   });
+}
+
+export async function requireTransactions(db) {
+  const hello = await db.command({ hello: 1 });
+  if (!hello.setName && hello.msg !== 'isdbgrid') {
+    throw Error('Production requires a MongoDB replica set or sharded cluster for transactions.');
+  }
 }

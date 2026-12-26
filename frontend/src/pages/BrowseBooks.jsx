@@ -19,6 +19,7 @@ export function Search() {
 export function Results({ query, home, page, go }) {
   const { user } = useAuth();
   const [data, setData] = useState(null);
+  const [attempt, retry] = useState(0);
   const [error, setError] = useState(false);
   const saved = (query.includes('saved=true') || query.includes('matches=true')) ? user?.wishlist : null;
   useEffect(() => {
@@ -29,8 +30,8 @@ export function Results({ query, home, page, go }) {
       .then(res => { if (active) setData(res.data); })
       .catch(() => { if (active) setError(true); });
     return () => { active = false; };
-  }, [query, saved]);
-  if (error) return <p role="alert">Couldn’t load books. Check the connection and reload.</p>;
+  }, [query, saved, attempt]);
+  if (error) return <p role="alert">Couldn’t load books. Check your connection. <button className="underline" onClick={() => retry(n => n + 1)}>Try again</button></p>;
   if (!data) return <p role="status">Loading books…</p>;
   if (!data.books.length) return <section className="empty">
     <FiBookOpen/><h3>{home ? 'The shelf is ready for its first book' : saved ? 'No available saved books' : 'No books match these filters'}</h3>

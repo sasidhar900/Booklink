@@ -4,7 +4,8 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { MongoMemoryServer } from 'mongodb-memory-server-core';
+import { requireTransactions } from './deployment.js';
+import { MongoMemoryServer, MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import User from './models/User.js';
@@ -32,7 +33,7 @@ test('production service serves React, protects API routes and issues secure coo
   skip: built ? false : 'Build frontend first to enable production checks',
   timeout: 120000
 }, async t => {
-  const db = await MongoMemoryServer.create();
+  const db = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   const uri = db.getUri('booklink_deploy_test');
   const origin = 'https://example.onrender.com';
   const server = spawn(process.execPath, ['server.js'], {
@@ -68,7 +69,12 @@ test('production service serves React, protects API routes and issues secure coo
   const bundle = html.match(/src="(\/assets\/[^"]+\.js)"/)[1];
   const script = await get(bundle);
   assert.equal(script.status, 200);
-  assert.doesNotMatch(await script.text(), /localhost:4000/);
+  assert.doesNotMatch(await script.text(), /localhost:4000|Books-Demo-42|Choose a demo reader/);
+  for (const [body, code] of [['{', 400], ['[]', 400], [JSON.stringify({ text: 'x'.repeat(66000) }), 413]]) {
+    const response = await get('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    assert.equal(response.status, code);
+    assert.ok((await response.json()).error);
+  }
   assert.equal((await get('/assets/missing.js')).status, 404);
   assert.equal((await get('/api/missing')).status, 404);
   assert.equal((await get('/api/health')).status, 200);
@@ -91,4 +97,14 @@ test('production service serves React, protects API routes and issues secure coo
   }
   const me = await get('/api/auth/me', { headers: { Cookie: cookies.map(c => c.split(';')[0]).join('; ') } });
   assert.equal((await me.json()).user.email, email);
+  const logout = await get('/api/auth/logout', { method: 'POST', headers: { Cookie: cookies.map(c => c.split(';')[0]).join('; ') } });
+  assert.equal(logout.status, 204);
+});
+
+test('production database check rejects standalone MongoDB', async t => {
+  const db = await MongoMemoryServer.create();
+  const client = mongoose.createConnection(db.getUri());
+  t.after(async () => { await client.close(); await db.stop(); });
+  await client.asPromise();
+  await assert.rejects(requireTransactions(client.db), /replica set/);
 });

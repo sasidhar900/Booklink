@@ -42,16 +42,19 @@ export default function BookDetails() {
   const { id } = useParams();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [attempt, retry] = useState(0);
   const [book, update] = useState();
   const [message, show] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let current = true;
+    update(null);
+    show('');
     bookAPI.getById(id).then(res => { if (current) update(res.data); })
-      .catch(() => { if (current) show('This listing is unavailable.'); });
+      .catch(err => { if (current) show(err.response?.status === 404 ? 'This listing is unavailable.' : 'Could not load this book. Check your connection.'); });
     return () => { current = false; };
-  }, [id]);
+  }, [id, attempt]);
   async function act(action) {
     if (action === 'Delete' && !window.confirm('Delete this listing and its photos?')) return;
     setBusy(true);
@@ -68,7 +71,7 @@ export default function BookDetails() {
   const owner = user && user.id === book?.ownerId?._id;
   return <main className="wrap market">
     <Link to="/books" className="back"><FiArrowLeft/> Browse books</Link>
-    {!book ? <p>{message || 'Loading…'}</p> : <Listing book={book}>
+    {!book ? message ? <div className="empty" role="alert"><p>{message}</p><button className="btn outline" onClick={() => retry(n => n + 1)}>Try again</button></div> : <p role="status">Loading listing…</p> : <Listing book={book}>
       <div className="actions">
         {owner ? <>
           <b>{book.status}</b>

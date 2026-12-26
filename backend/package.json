@@ -9,7 +9,8 @@
     "dev": "nodemon server.js",
     "dev:replica": "node local-replica.js",
     "test": "node --test",
-    "seed": "node scripts/seed.js"
+    "seed": "npm run build:demo --prefix ../frontend && node scripts/seed.js",
+    "test:demo": "npm run build:demo --prefix ../frontend && node scripts/seed.js --check"
   },
   "dependencies": {
     "axios": "^1.6.0",

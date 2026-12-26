@@ -30,6 +30,7 @@ function App() {
   return (
     <AuthProvider>
       <Messages><BrowserRouter>
+        {import.meta.env.MODE === 'demo' && <div className="text-center bg-amber-100 p-2">Local demo · Fictional listings and readers · Changes reset on restart</div>}
         <Navbar />
         <Routes>
           <Route path="/" element={<Home />} />

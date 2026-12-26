@@ -1,10 +1,11 @@
 import axios from 'axios';
 
-export const API_URL = import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '/api' : 'http://localhost:4000/api');
+export const API_URL = import.meta.env.MODE === 'demo' ? '/api' : import.meta.env.VITE_API_URL || (import.meta.env.PROD ? '/api' : 'http://localhost:4000/api');
 
 const api = axios.create({
   baseURL: API_URL,
   withCredentials: true,
+  timeout: 60000,
 
 });
 

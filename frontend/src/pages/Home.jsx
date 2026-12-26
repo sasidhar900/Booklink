@@ -16,7 +16,7 @@ export default function Home() {
       </div>
       <img src={hero} alt="Two readers passing a green book between them"/>
     </section>
-    <div className="benefits"><span><FiCamera/> Real book photos</span><span><FiRepeat/> Book swaps with optional cash</span><span><FiMapPin/> Local pickup</span></div>
+    <div className="benefits"><span><FiCamera/> {import.meta.env.MODE === 'demo' ? 'Illustrated demo covers' : 'Real book photos'}</span><span><FiRepeat/> Book swaps with optional cash</span><span><FiMapPin/> Local pickup</span></div>
     <div className="line section-title"><h2>Recently listed</h2><Link to="/books">Browse all <FiArrowRight/></Link></div>
     <div className="chips">{categories.map(c => <Link key={c} to={'/books?category=' + encodeURIComponent(c)}>{c}</Link>)}</div>
     <Results query="limit=4" home/>

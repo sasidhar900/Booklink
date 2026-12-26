@@ -36,6 +36,8 @@ export default function ExchangeRequest() {
 
   useEffect(() => {
     let active = true;
+    setTarget(null);
+    warn('');
     Promise.all([bookAPI.getById(id), swap ? bookAPI.getUserBooks(user.id) : null])
       .then(([{ data }, mine]) => {
         if (!active) return;
@@ -65,7 +67,9 @@ export default function ExchangeRequest() {
     } catch (err) { warn(err.response?.data?.error || 'Could not submit. Check your dashboard before retrying.'); }
     finally { setBusy(false); }
   }
-  if (!target) return <p className="wrap py-12">{error || 'Loading listing…'}</p>;
+  if (!target) return <main className="wrap py-12">{error ? <div role="alert" className="empty">
+    <p>{error}</p><Link to="/books" className="btn">Browse available books</Link>
+  </div> : <p role="status">Loading listing…</p>}</main>;
   return <main className="wrap market trade-form">
     <Link className="back" to={'/books/' + id}>← Back to listing</Link>
     <h1 className="heading">{swap ? 'Offer an exchange' : 'Request to buy'}</h1>

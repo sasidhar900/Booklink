@@ -15,3 +15,5 @@ __pycache__/
 
 /backend/uploads/
 /.mongo-replica/
+
+/frontend/dist-demo/

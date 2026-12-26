@@ -28,6 +28,13 @@ export default function Login() {
   return (
     <div className="max-w-md mx-auto px-4 py-16">
       <h1 className="text-2xl font-bold text-gray-700 mb-6">Sign In</h1>
+      {import.meta.env.MODE === 'demo' && <section className="panel">
+        <p>Choose a demo reader to fill the sign-in form.</p>
+        <div className="actions mt-4">{['Mira', 'Ravi'].map(name =>
+          <button key={name} className="btn outline" onClick={() => setForm({
+            email: name.toLowerCase() + '@example.com', password: 'Books-Demo-42'
+          })}>{name}</button>)}</div>
+      </section>}
       <form className="bg-white p-8 rounded-xl shadow-lg space-y-4" onSubmit={handleSubmit}>
         <input
           name="email"

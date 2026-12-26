@@ -11,7 +11,9 @@ npm.cmd ci --prefix backend
 npm.cmd ci --prefix frontend
 ```
 
-The local backend/.env has already been created on the audit machine. For a fresh clone, copy backend/.env.example to backend/.env and set JWT_SECRET to the output of the following command. Keep the resulting file private.
+For a disposable demo, run **npm.cmd run seed --prefix backend** after installing dependencies. Open http://127.0.0.1:4177/login and choose Mira or Ravi, then Sign In. This command builds the separate demo client and starts a fresh loopback-only MongoDB replica set. It needs no cloud credentials. Stop with Ctrl+C. Restarting discards the demo changes. Both accounts are ordinary readers. The 36 fictional listings include two completed purchases, leaving 34 available books across six categories.
+
+For regular development, use the following setup. The local backend/.env has already been created on the audit machine. For a fresh clone, copy backend/.env.example to backend/.env and set JWT_SECRET to the output of the following command. Keep the resulting file private.
 
 ```powershell
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
@@ -87,7 +89,7 @@ Local checks use a disposable database, mock email responses and dummy cloud set
 2. Before importing legacy accounts, reconcile case-insensitive email duplicates, normalize addresses, map buyer/seller roles to user and review any admin grants. Existing records were not migrated.
 3. Check the deployed WebSocket connection and verify two independent sessions. Plan access controls for moderation before handling real reports.
 4. Validate Cloudinary and repeat the reservation tests on an isolated hosted replica set.
-5. The seed script and frontend ESLint setup are still missing. Live Google Books results, mail delivery, hosted sockets and public deployment remain unverified.
+5. The frontend ESLint configuration is still missing. Live Google Books results, mail delivery, hosted sockets and public deployment remain unverified.
 
 ## Phase 4 · Offers and handoffs
 
@@ -118,3 +120,27 @@ Filter My listings by status. After both readers confirm a handoff, each can rat
 Verified readers can report a listing or chat. Approved admins can open Dashboard → Manage reports, dismiss or mark a report reviewed, or pause a published listing. Pausing is reversible by the owner. The queue shows the submitted reason without exposing chat history. Resubmitting a report updates and reopens the same record. This is basic moderation. Larger catalogs will need pagination for dashboard pairs, reviews and reports.
 
 Local verification covered the ranked match API, unavailable listings, permissions, review validation and report resolution. The browser check followed a matched pair to the preselected offer form and a fictional listing report through moderator review and closure.
+
+## Phase 7 · Quality checks and local demo
+
+Run these commands in order after installing both projects. Use npm instead of npm.cmd on Linux or macOS.
+
+~~~powershell
+npm.cmd run build --prefix frontend
+npm.cmd test --prefix backend
+npm.cmd run test:demo --prefix backend
+~~~
+
+The production-mode test serves the compiled React bundle with a temporary database, checks secure cookies, origin handling, invalid requests, routing and the absence of demo login options. A separate check rejects standalone MongoDB in production because trades require transactions. These local tests cannot validate hosted credentials, email delivery, image uploads or public connectivity.
+
+The demo check fetches the compiled page and JS asset, signs in both readers, checks admin denial, cover delivery, messages and mutual matches, then negotiates a ₹50 swap, confirms both handoffs and submits a review through HTTP. It uses its own temporary data. This is an API test with static asset checks. Browser interaction is checked separately.
+
+Manual walkthrough
+
+1. Sign in as Mira, open Messages and inspect the two sample conversations.
+2. Open Dashboard → Exchange matches, find Operating Systems and choose Offer this swap. Confirm Data Structures is selected. Add ₹50 payable by Mira and submit.
+3. Sign out and sign in as Ravi. Accept the incoming swap and confirm its simulated handoff.
+4. Return as Mira. Confirm the second handoff and leave a review. The matched books should now be unavailable in search.
+5. Search for a nonexistent title and use Browse all books to recover.
+
+The quality workflow runs on pushes to main, pull requests and manual dispatch. It builds, tests, and packages the production frontend for seven days. No deployment credentials are used and the workflow has no publish-to-host step. Deploy the integrated backend and frontend only after the hosted checks are authorized.

@@ -167,7 +167,7 @@ export default function Chat() {
         </Link>;
       })}</aside>
       {current ? <Thread key={id} thread={current} userId={user.id}/> :
-        <p>{!threads ? 'Loading…' : threads.length ? 'Select a chat or request.' : 'No conversations yet. Request a chat from a book listing.'}</p>}
+        <p>{!threads ? (error ? 'Messages unavailable.' : 'Loading…') : id ? 'This conversation is unavailable.' : threads.length ? 'Select a chat or request.' : 'No conversations yet. Request a chat from a book listing.'}</p>}
     </div>
   </main>;
 }

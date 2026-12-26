@@ -1,5 +1,5 @@
 import ListingReport from './models/ListingReport.js';
-import { configureHost, serveClient } from './deployment.js';
+import { configureHost, serveClient, requireTransactions } from './deployment.js';
 import express from 'express';
 import http from 'http';
 import { Server } from 'socket.io';
@@ -28,7 +28,7 @@ dotenv.config();
 configurePhotos();
 
 const app = express();
-const server = http.createServer(app);
+export const server = http.createServer(app);
 
 const origin = configureHost(app);
 const io = new Server(server, {
@@ -45,6 +45,13 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.json({ limit: '64kb' }));
+app.use('/api', (req, res, next) => {
+  if (!req.is('multipart/form-data')) req.body ??= {};
+  if (Array.isArray(req.body)) {
+    return res.status(400).json({ error: 'Expected a JSON object.' });
+  }
+  next();
+});
 
 for (const key of ['MONGODB_URI', 'JWT_SECRET']) {
   if (!process.env[key]?.trim()) throw new Error(`Missing ${key}. Check backend/.env`);
@@ -53,11 +60,12 @@ for (const key of ['MONGODB_URI', 'JWT_SECRET']) {
 // Avoid accepting requests that would sit in Mongoose's connection queue.
 try {
   await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
+  if (process.env.NODE_ENV === 'production') await requireTransactions(mongoose.connection.db);
   reservationHours();
   await Promise.all([Offer.init(), Deal.init(), Review.init(), Conversation.init(), Pair.init(), Report.init(), ListingReport.init(), Message.init()]);
   console.log('MongoDB connected');
 } catch (error) {
-  console.error('MongoDB connection failed. Check MONGODB_URI and database availability.', error.name);
+  console.error('Database startup failed. Check replica set, credentials, indexes and reservation settings.', error.name);
   process.exit(1);
 }
 
@@ -89,6 +97,7 @@ app.get('/api/health', (req, res) => {
 serveClient(app);
 
 app.use((err, req, res, next) => {
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Request too large' });
   if (err.code === 20) return res.status(503).json({ error: 'Trades and chat require MongoDB replica set mode.' });
   if (err.code === 11000 && err.keyPattern?.targetBookId) return res.status(409).json({ error: 'You already have an active offer for this book.' });
   if (err.name === 'CastError') return res.status(400).json({ error: 'Invalid identifier' });
