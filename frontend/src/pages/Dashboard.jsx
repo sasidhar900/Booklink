@@ -1,3 +1,5 @@
+import { Reviews, LibraryItem } from '../components/ReaderTools';
+import { useInbox } from '../hooks/useSocket';
 import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { FiRefreshCw } from 'react-icons/fi';
@@ -6,7 +8,7 @@ import { bookAPI, exchangeAPI, transactionAPI, reviewAPI } from '../services/api
 import { photoURL, price } from '../components/BookCard';
 import { MoneyFields } from './ExchangeRequest';
 
-const tabs = { received: 'Incoming', sent: 'Sent', deals: 'Handoffs', listings: 'My listings' };
+const tabs = { received: 'Incoming', sent: 'Sent', deals: 'Handoffs', listings: 'My listings', wishlist: 'Wishlist', matches: 'Exchange matches', reviews: 'Reviews' };
 const idOf = item => item?._id || item;
 const date = value => new Date(value).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 function terms(amount, payerId, me) {
@@ -96,7 +98,10 @@ function Handoff({ deal, me, run }) {
 }
 
 export default function Dashboard() {
-  const { user } = useAuth();
+  const { user, saveBook } = useAuth();
+  const { threads } = useInbox();
+  const notifications = threads?.reduce((n, t) => n + t.unread + Number(t.status === 'pending' && t.recipient?._id === user.id), 0);
+  const [status, filter] = useState('All');
   const [params, setParams] = useSearchParams();
   const view = Object.hasOwn(tabs, params.get('view')) ? params.get('view') : 'received';
   const [data, setData] = useState(null);
@@ -109,9 +114,10 @@ export default function Dashboard() {
     let live = true;
     async function read() {
       try {
-        const [books, offers, deals] = await Promise.all([bookAPI.getUserBooks(user.id), exchangeAPI.getAll(), transactionAPI.getAll()]);
+        const [books, offers, deals, library, reviews] = await Promise.all([bookAPI.getUserBooks(user.id), exchangeAPI.getAll(), transactionAPI.getAll(), bookAPI.library(), reviewAPI.getByUser(user.id)]);
         if (!live) return;
         setData({
+          ...library.data, reviews: reviews.data,
           listings: books.data.books,
           received: offers.data.filter(item => idOf(item.sellerId) === user.id),
           sent: offers.data.filter(item => idOf(item.requesterId) === user.id),
@@ -134,8 +140,13 @@ export default function Dashboard() {
       warn(err.response?.data?.error || 'Could not complete this action. Check the latest status.');
     } finally { working(false); reload(); }
   }
+  const rows = view === 'listings' && status !== 'All' ? data?.listings.filter(b => b.status === status) : data?.[view];
   return <main className="market wrap dashboard">
     <div className="line"><h1 className="heading">Dashboard</h1><Link to="/settings">Edit profile</Link></div>
+    <div className="actions mt-4">
+      {user.accountVerified && <Link className="underline" to="/chat">Chat requests and messages{notifications ? ' (' + notifications + ')' : ''}</Link>}
+      {user.role === 'admin' && <Link className="underline" to="/admin">Manage reports</Link>}
+    </div>
     <div className="chips mt-6">
       {Object.entries(tabs).map(([key, title]) => <Link key={key} to={'?view=' + key} aria-current={view === key ? 'page' : undefined}>
         {title} {data && '(' + data[key].length + ')'}
@@ -144,8 +155,15 @@ export default function Dashboard() {
     </div>
     {error && <p role="alert" className="danger">{error}</p>}
     {!data ? !error && <p>Loading dashboard…</p> : <fieldset disabled={busy}>
-      {!data[view].length && <div className="empty"><h3>No {tabs[view].toLowerCase()} yet</h3><Link className="btn" to={view === 'listings' ? '/add-book' : '/books'}>{view === 'listings' ? 'List a book' : 'Browse books'}</Link></div>}
-      {data[view].map(item => view === 'listings' ?
+      {view === 'listings' && <label>Listing status <select className="p-2 rounded" value={status} onChange={e => filter(e.target.value)}>
+        {['All', 'Draft', 'Published', 'Paused', 'Reserved', 'Completed'].map(s => <option key={s} value={s}>{s}</option>)}
+      </select></label>}
+      {view === 'matches' && <p>Save books you want to swap. When their owners save yours too, pairs appear here. Same-city swaps come first, then the closest prices.</p>}
+      {view === 'wishlist' && <Link className="underline" to="/books?saved=true">Search saved books</Link>}
+      {!rows.length && <div className="empty"><h3>{view === 'listings' ? 'No listings in this view' : 'No ' + tabs[view].toLowerCase() + ' yet'}</h3><Link className="btn" to={view === 'listings' ? '/add-book' : '/books'}>{view === 'listings' ? 'List a book' : 'Browse books'}</Link></div>}
+      {view === 'reviews' && rows.length > 0 && <Reviews rows={rows}/>}
+      {view !== 'reviews' && rows.map(item => view === 'wishlist' || view === 'matches' ?
+        <LibraryItem key={item._id} item={item} remove={id => run(() => saveBook(id, false))}/> : view === 'listings' ?
         <article key={item._id} className="panel trade-title">
           {item.imageURL && <img src={photoURL(item.imageURL)} alt=""/>}
           <div><h3><Link to={'/books/' + item._id}>{item.title}</Link></h3><p>{price(item)} · {item.status}</p></div>

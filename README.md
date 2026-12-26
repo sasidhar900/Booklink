@@ -53,7 +53,7 @@ Build the frontend first with `npm.cmd run build --prefix frontend` to include t
 
 - A 15-minute signed access cookie identifies the session. Refresh rotates a random credential with a fixed seven-day deadline. MongoDB stores its digest and a TTL index removes expired records. Every protected request checks expiry, active account and session membership, trading a database lookup for immediate revocation. Old localStorage tokens no longer work.
 - Verification links expire in one hour and reset links in 15 minutes. Each is consumed in a single conditional update. Password reset invalidates existing sessions. Development without SMTP prints links to the private terminal. Never publish those logs.
-- A regular user can buy and sell. Authorization checks listing ownership, offer direction and transaction participation on the server. Reviews require a received or completed transaction under the current schema. Public registration cannot grant admin access. Administrative accounts require a verified address, admin role and explicit adminApproved flag assigned by a trusted operator. This prevents prior self-registered admins from retaining privileges automatically.
+- A regular user can buy and sell. Authorization checks listing ownership, offer direction and transaction participation on the server. Reviews require a completed transaction. Public registration cannot grant admin access. Administrative accounts require a verified address, admin role and explicit adminApproved flag assigned by a trusted operator. This prevents prior self-registered admins from retaining privileges automatically.
 - The browser check covered registration, verification, saved settings across reload and logout. Integration tests cover the API including duplicate registration, permissions, password reset, suspension and session rotation. Listing descriptions are now saved.
 
 ## Phase 2 · Marketplace
@@ -101,10 +101,20 @@ Local checks covered concurrent buyers, rollback, retries and expiry. In a brows
 
 ## Phase 5 · Consent and messaging
 
-From a published listing, a verified reader can choose **Request chat**, select a reason and add up to 160 characters. The owner can accept, decline or block in **Messages**. Requests expire after seven days. The unique requester/listing index prevents repeated introductions even after a decline or expiry. Blocking permanently closes chats across all listings between the two accounts. Reports are stored for manual review. There is no moderation queue UI yet.
+From a published listing, a verified reader can choose **Request chat**, select a reason and add up to 160 characters. The owner can accept, decline or block in **Messages**. Requests expire after seven days. The unique requester/listing index prevents repeated introductions even after a decline or expiry. Blocking permanently closes chats across all listings between the two accounts. Reports are stored for manual review. Approved admins can triage reports from Dashboard.
 
 The API derives both identities from the session and listing. Only participants in an accepted conversation can load history or send messages. Each send increments a conversation sequence and writes the message in the same database transaction. This orders concurrent sends and conflicts with a simultaneous block. History loads 50 messages at a time. Opening a visible conversation acknowledges incoming messages through the newest loaded sequence.
 
 Socket.IO sends a content-free refresh signal to the two users' rooms after a change. The client retrieves data through authenticated HTTP, including typing activity and receipts. A 30-second refresh handles missed signals. Notifications are in-app counts for pending incoming requests and unread messages. Socket rooms and rate limits are process-local. Chat text cannot change an offer or reservation.
 
 Install both projects before testing. The integration test uses the frontend Socket.IO client against the local backend and a disposable replica set. Browser checks covered the introduction, acceptance, reply, unread count and saved history after signing back in.
+
+## Phase 6 · Matching, reviews and reports
+
+Dashboard → Wishlist includes unavailable saved items so they can be removed without exposing a hidden listing. Exchange matches pairs available swap listings when each owner saved the other book. A map keyed by book ID finds the reader's matching listings without exposing anyone else's wishlist. Pairs in the same city come first, then smaller absolute price gaps, with unknown gaps last within each city group. Stable pair IDs break ties. The offer form preselects the eligible book. Cash is always chosen separately.
+
+Filter My listings by status. After both readers confirm a handoff, each can rate the other once from Handoffs. The review and updated rating are written in one database transaction. Reviews received appear on the dashboard and on the reader's listings. Public reviews omit transaction IDs.
+
+Verified readers can report a listing or chat. Approved admins can open Dashboard → Manage reports, dismiss or mark a report reviewed, or pause a published listing. Pausing is reversible by the owner. The queue shows the submitted reason without exposing chat history. Resubmitting a report updates and reopens the same record. This is basic moderation. Larger catalogs will need pagination for dashboard pairs, reviews and reports.
+
+Local verification covered the ranked match API, unavailable listings, permissions, review validation and report resolution. The browser check followed a matched pair to the preselected offer form and a fictional listing report through moderator review and closure.

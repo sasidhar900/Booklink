@@ -1,3 +1,4 @@
+import ListingReport from './models/ListingReport.js';
 import { configureHost, serveClient } from './deployment.js';
 import express from 'express';
 import http from 'http';
@@ -53,7 +54,7 @@ for (const key of ['MONGODB_URI', 'JWT_SECRET']) {
 try {
   await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
   reservationHours();
-  await Promise.all([Offer.init(), Deal.init(), Review.init(), Conversation.init(), Pair.init(), Report.init(), Message.init()]);
+  await Promise.all([Offer.init(), Deal.init(), Review.init(), Conversation.init(), Pair.init(), Report.init(), ListingReport.init(), Message.init()]);
   console.log('MongoDB connected');
 } catch (error) {
   console.error('MongoDB connection failed. Check MONGODB_URI and database availability.', error.name);

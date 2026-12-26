@@ -1,3 +1,4 @@
+import ListingReport from '../models/ListingReport.js';
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { metadata } from '../isbn.js';
@@ -50,6 +51,50 @@ router.get('/', wrap(async (req, res) => {
   res.json({ books, total, pages: Math.ceil(total / limit) });
 }));
 
+// Return only reciprocal pairs, never another reader's full wishlist.
+router.get('/library', auth, wrap(async (req, res) => {
+  const fields = 'title author city price mode imageURL ownerId exchangeAvailable condition';
+  const [wishlist, mine] = await Promise.all([
+    Book.find({ ...publicBooks, _id: { $in: req.user.wishlist } }).select(fields).lean(),
+    Book.find({ ...publicBooks, ownerId: req.user.id, exchangeAvailable: true }).select(fields).lean()
+  ]);
+  const owned = new Map(mine.map(book => [String(book._id), book]));
+  const partners = await User.find({
+    _id: { $in: wishlist.map(b => b.ownerId), $ne: req.user._id }, isActive: true,
+    wishlist: { $in: mine.map(b => b._id) }
+  }).select('wishlist name').lean();
+  const byOwner = new Map(partners.map(p => [String(p._id), p]));
+  const matches = [];
+  for (const wanted of wishlist) {
+    const partner = byOwner.get(String(wanted.ownerId));
+    if (!partner || !wanted.exchangeAvailable) continue;
+    for (const id of partner.wishlist) {
+      const offered = owned.get(String(id));
+      if (!offered) continue;
+      const sameCity = Boolean(wanted.city && wanted.city.trim().toLowerCase() === offered.city?.trim().toLowerCase());
+      const difference = wanted.price && offered.price ? Math.abs(wanted.price - offered.price) : null;
+      matches.push({ _id: wanted._id + ':' + offered._id, wanted, offered, name: partner.name, sameCity, difference });
+    }
+  }
+  matches.sort((a, b) => Number(b.sameCity) - Number(a.sameCity) ||
+    (a.difference ?? Infinity) - (b.difference ?? Infinity) || a._id.localeCompare(b._id));
+  const available = new Set(wishlist.map(b => String(b._id)));
+  res.json({ wishlist: [...wishlist, ...req.user.wishlist.filter(id => !available.has(String(id))).map(_id => ({ _id, unavailable: true }))], matches });
+}));
+
+router.post('/:id/report', auth, verified, rateLimit({ windowMs: 60000, limit: 5, keyGenerator: req => req.user.id }), wrap(async (req, res) => {
+  const reason = req.body?.reason;
+  if (typeof reason !== 'string' || !reason.trim() || reason.length > 500) return res.sendStatus(400);
+  const book = await Book.findOne({ _id: req.params.id, ...publicBooks });
+  if (!book) return res.sendStatus(404);
+  if (String(book.ownerId) === req.user.id) return res.sendStatus(403);
+  await ListingReport.updateOne({ reporter: req.user._id, book: book._id }, {
+    reason: reason.trim(), title: book.title, reported: book.ownerId,
+    $unset: { resolution: 1, resolvedBy: 1, resolvedAt: 1 }
+  }, { upsert: true });
+  res.sendStatus(204);
+}));
+
 router.get('/metadata/:isbn', auth, verified, rateLimit({ windowMs: 60000, limit: 15 }), wrap(async (req, res) => {
   const details = await metadata(req.params.isbn);
   if (!details) return res.sendStatus(404);
@@ -86,6 +131,7 @@ router.get('/:id', wrap(async (req, res) => {
 }));
 
 router.put('/:id/save', auth, wrap(async (req, res) => {
+  if (typeof req.body?.saved !== "boolean") return res.sendStatus(400);
   if (req.body.saved && !await Book.exists({ ...publicBooks, _id: req.params.id })) return res.sendStatus(404);
   const op = req.body.saved ? '$addToSet' : '$pull';
   const user = await User.findByIdAndUpdate(req.user.id, { [op]: { wishlist: req.params.id } }, { new: true });

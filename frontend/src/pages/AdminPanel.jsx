@@ -1,68 +1,51 @@
-import React from 'react';
-
-// Mock data
-const users = [
-  { id: 1, name: 'User A', email: 'usera@example.com', role: 'user' },
-  { id: 2, name: 'Admin B', email: 'adminb@example.com', role: 'admin' },
-];
-const books = [
-  { id: '1', title: 'Clean Code', isbn: '9780132350884', owner: 'User A', status: 'Listed' }
-  // Add more books
-];
-const exchanges = [
-  { id: 'x1', bookTitle: 'Atomic Habits', ISBN: '9780735211292', requester: 'User A', status: 'Requested' }
-  // Add more exchanges
-];
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { adminAPI } from '../services/api';
 
 export default function AdminPanel() {
-  return (
-    <div className="max-w-5xl mx-auto px-4 py-12">
-      <h1 className="text-3xl font-bold text-gray-800 mb-6">Admin Panel</h1>
-      <div className="grid md:grid-cols-3 gap-8">
-        <section>
-          <h2 className="text-lg font-semibold mb-2">Users</h2>
-          <ul className="bg-white rounded shadow p-2">
-            {users.map(user => (
-              <li key={user.id} className="border-b py-2 flex justify-between items-center">
-                <span>{user.name}</span>
-                <span className="text-xs text-gray-500">{user.email}</span>
-                <span className={`text-xs px-2 py-1 rounded ${user.role === 'admin' ? 'bg-blue-100 text-blue-700' : 'bg-gray-100 text-gray-600'}`}>{user.role}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section>
-          <h2 className="text-lg font-semibold mb-2">Books</h2>
-          <ul className="bg-white rounded shadow p-2">
-            {books.map(book => (
-              <li key={book.id} className="border-b py-2 flex flex-col items-start">
-                <span className="font-semibold">{book.title}</span>
-                <span className="text-xs text-gray-400">ISBN: {book.isbn}</span>
-                <span className="text-xs text-gray-400">Owner: {book.owner}</span>
-                <span className="text-xs bg-gray-100 px-2 py-1 rounded">{book.status}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section>
-          <h2 className="text-lg font-semibold mb-2">Exchanges</h2>
-          <ul className="bg-white rounded shadow p-2">
-            {exchanges.map(ex => (
-              <li key={ex.id} className="border-b py-2 flex flex-col items-start">
-                <span className="font-semibold">{ex.bookTitle}</span>
-                <span className="text-xs text-gray-400">ISBN: {ex.ISBN}</span>
-                <span className="text-xs text-gray-400">Requester: {ex.requester}</span>
-                <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded">{ex.status}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
-      <div className="mt-8">
-        <button disabled className="bg-red-200 text-red-600 font-bold px-6 py-2 rounded opacity-50 cursor-not-allowed">
-          (Demo) Manage Users & Books
-        </button>
-      </div>
+  const [closed, filter] = useState(false);
+  const [rows, set] = useState(null);
+  const [error, warn] = useState('');
+  const [busy, wait] = useState(false);
+  const [tick, refresh] = useState(0);
+  useEffect(() => {
+    let live = true;
+    set(null);
+    adminAPI.reports(closed).then(({ data }) => {
+      if (live) set(data.reports);
+    }).catch(() => { if (live) warn('Unable to load reports. Try refreshing.'); });
+    return () => { live = false; };
+  }, [closed, tick]);
+
+  async function resolve(row, resolution) {
+    if (resolution === 'paused' && !confirm('Hide this listing from the marketplace? Its owner can edit and resume it.')) return;
+    wait(true);
+    warn('');
+    try { await adminAPI.resolve(row, resolution); }
+    catch (err) { warn(err.response?.data?.error || 'Could not close this report.'); }
+    finally { wait(false); refresh(n => n + 1); }
+  }
+
+  return <main className="wrap market dashboard">
+    <h1 className="heading">Reports</h1>
+    <div className="actions mt-6">
+      {[false, true].map(value => <button key={String(value)} className={closed === value ? 'btn' : 'btn outline'}
+        onClick={() => { filter(value); warn(''); }}>{value ? 'Closed' : 'Open'}</button>)}
+      <button onClick={() => { warn(''); refresh(n => n + 1); }}>Refresh</button>
     </div>
-  );
+    {error && <p role="alert">{error}</p>}
+    {!rows && !error && <p>Loading reports…</p>}
+    {rows?.length === 0 && <p className="empty">No {closed ? 'closed' : 'open'} reports.</p>}
+    {rows?.map(row => <article className="panel trade break-words" key={row._id}>
+      <span className="kicker">{row.kind} · {new Date(row.updatedAt).toLocaleString()}</span>
+      <h3>{row.book ? <Link to={'/books/' + row.book}>{row.title}</Link> : 'Conversation ' + row.conversation}</h3>
+      <p>{row.reporter?.name || 'Former reader'} reported {row.reported?.name || 'a former reader'}</p>
+      <p>{row.reason}</p>
+      {closed ? <b>Resolution · {row.resolution}</b> : <fieldset disabled={busy} className="actions">
+        <button className="btn" onClick={() => resolve(row, 'reviewed')}>Mark reviewed</button>
+        <button onClick={() => resolve(row, 'dismissed')}>Dismiss</button>
+        {row.book && <button className="danger" onClick={() => resolve(row, 'paused')}>Pause listing</button>}
+      </fieldset>}
+    </article>)}
+  </main>;
 }

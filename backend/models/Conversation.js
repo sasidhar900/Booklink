@@ -18,6 +18,6 @@ schema.index({ status: 1, expires: 1 });
 export const Conversation = model('Conversation', schema);
 // Lock the pair when opening a request so a simultaneous block also covers new listings.
 export const Pair = model('ChatPair', new Schema({ _id: String, blockedBy: Schema.Types.ObjectId, revision: Number }));
-const report = new Schema({ reporter: user, reported: user, conversation: Schema.Types.ObjectId, reason: String }, { timestamps: true });
+const report = new Schema({ reporter: user, reported: user, conversation: Schema.Types.ObjectId, reason: String, resolution: String, resolvedAt: Date, resolvedBy: Schema.Types.ObjectId }, { timestamps: true });
 report.index({ reporter: 1, conversation: 1 }, { unique: true });
 export const Report = model('ChatReport', report);

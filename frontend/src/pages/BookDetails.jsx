@@ -1,3 +1,4 @@
+import { SellerReviews, ReportListing } from '../components/ReaderTools';
 import { RequestChat } from './Chat';
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -32,6 +33,7 @@ export function Listing({ book, children }) {
       {book.mode !== 'Sell only' && <aside><b>Exchange preferences</b><p>{book.preferred || 'Ask about a swap'}</p>
         <p>{book.acceptCash ? 'Cash adjustments welcome' : 'Books only'}{book.alternatives && ' · Open to alternatives'}</p></aside>}
       {seller?.name && <p>Listed by <b>{seller.name}</b> · {seller.totalReviews ? '★ ' + Number(seller.rating).toFixed(1) + ' (' + seller.totalReviews + ')' : 'No reviews yet'}</p>}
+      {seller?.totalReviews > 0 && <SellerReviews key={seller._id} seller={seller._id}/>}
     </div>
   </section>;
 }
@@ -79,6 +81,7 @@ export default function BookDetails() {
           {book.mode !== 'Exchange only' && <Link className="btn" to={'/exchange/' + id + '?buy=1'}>Request to buy</Link>}
           {book.exchangeAvailable && <Link className="btn outline" to={'/exchange/' + id}>Offer exchange</Link>}
           <RequestChat key={id} book={id}/>
+          <ReportListing key={"report" + id} id={id}/>
         </>}
       </div>
       <p role="status">{message}</p>

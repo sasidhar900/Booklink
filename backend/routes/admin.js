@@ -1,11 +1,42 @@
+import mongoose from 'mongoose';
+import ListingReport from '../models/ListingReport.js';
+import { Report } from '../models/Conversation.js';
 import express from 'express';
-import { Session } from '../session.js';
+import { Session, wrap } from '../session.js';
 import User from '../models/User.js';
 import { removePhotos } from '../photos.js';
 import Book from '../models/Book.js';
 import Transaction from '../models/Transaction.js';
 
 const router = express.Router();
+
+router.get('/reports', wrap(async (req, res) => {
+  const filter = { resolvedAt: req.query.closed === 'true' ? { $ne: null } : null };
+  const rows = await Promise.all([ListingReport, Report].map(async model => {
+    const reports = await model.find(filter).populate('reporter reported', 'name').sort({ updatedAt: -1 }).lean();
+    return reports.map(r => ({ ...r, kind: model === Report ? 'chat' : 'listing' }));
+  }));
+  res.json({ reports: rows.flat().sort((a, b) => b.updatedAt - a.updatedAt) });
+}));
+
+router.patch('/reports/:kind/:id', wrap(async (req, res) => {
+  const { kind, id } = req.params;
+  const resolution = req.body?.resolution;
+  if (!['listing', 'chat'].includes(kind) || !['reviewed', 'dismissed', 'paused'].includes(resolution) ||
+      (kind === 'chat' && resolution === 'paused')) return res.sendStatus(400);
+  const model = kind === 'chat' ? Report : ListingReport;
+  await mongoose.connection.transaction(async session => {
+    const report = await model.findOneAndUpdate({ _id: id, resolvedAt: null },
+      { resolution, resolvedAt: new Date(), resolvedBy: req.user._id }, { session });
+    if (!report) throw Object.assign(Error('Report no longer open.'), { status: 409 });
+    if (resolution === 'paused') {
+      const result = await Book.updateOne({ _id: report.book, status: 'Published', isActive: true, forSale: true },
+        { status: 'Paused', isActive: false, $inc: { __v: 1 } }, { session });
+      if (!result.modifiedCount) throw Object.assign(Error('Only published, available listings can be paused.'), { status: 409 });
+    }
+  });
+  res.sendStatus(204);
+}));
 
 router.get('/users', async (req, res) => {
   try {

@@ -88,7 +88,7 @@ router.post('/:id/report', limit(5), wrap(async (req, res) => {
   const reason = clean(req.body?.reason);
   if (!reason || reason.length > 500) return res.sendStatus(400);
   await Report.updateOne({ conversation: req.thread._id, reporter: req.user._id },
-    { reported: req.peer, reason }, { upsert: true });
+    { reported: req.peer, reason, $unset: { resolution: 1, resolvedBy: 1, resolvedAt: 1 } }, { upsert: true });
   res.sendStatus(204);
 }));
 

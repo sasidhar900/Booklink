@@ -23,6 +23,7 @@ export function MoneyFields({ swap, requester, value, change, allowCash = true }
 export default function ExchangeRequest() {
   const { id } = useParams();
   const [params] = useSearchParams();
+  const offer = params.get('offer');
   const swap = !params.has('buy');
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -44,10 +45,12 @@ export default function ExchangeRequest() {
         }
         setTarget(data);
         change({ amount: swap ? 0 : data.price, payer: 'requester' });
-        setBooks((mine?.data.books || []).filter(b => b.isActive && b.forSale && b.exchangeAvailable));
+        const eligible = (mine?.data.books || []).filter(b => b.isActive && b.forSale && b.exchangeAvailable);
+        setBooks(eligible);
+        choose(eligible.some(b => b._id === offer) ? offer : '');
       }).catch(() => { if (active) warn('Could not load the listing.'); });
     return () => { active = false; };
-  }, [id, user.id, swap]);
+  }, [id, user.id, swap, offer]);
 
   async function submit(event) {
     event.preventDefault();

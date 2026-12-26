@@ -41,6 +41,8 @@ export const authAPI = {
 };
 
 export const bookAPI = {
+  library: () => api.get('/books/library'),
+  report: (id, reason) => api.post('/books/' + id + '/report', { reason }),
   getAll: (filters = {}) => api.get('/books', { params: filters }),
   getById: (id) => api.get(`/books/${id}`),
   metadata: isbn => api.get('/books/metadata/' + isbn),
@@ -72,6 +74,8 @@ export const reviewAPI = {
 };
 
 export const adminAPI = {
+  reports: closed => api.get('/admin/reports', { params: { closed } }),
+  resolve: (row, resolution) => api.patch('/admin/reports/' + row.kind + '/' + row._id, { resolution }),
   getUsers: () => api.get('/admin/users'),
   getBooks: () => api.get('/admin/books'),
   getAnalytics: () => api.get('/admin/analytics'),

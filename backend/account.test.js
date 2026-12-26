@@ -203,6 +203,47 @@ test('account lifecycle and marketplace permissions', { timeout: 120000 }, async
     await b(path, 403, undefined, 'DELETE');
     await a(path, 204, undefined, 'DELETE');
   });
+  await t.test('private wishlist, ranked reciprocal pairs and admin report triage', async () => {
+    await guest('books/library', 401);
+    const mine = await Book.create({ ...listing, ownerId: buyer.id, city: 'Delhi' });
+    const targets = await Book.create([['Goa', 120], ['Delhi', 180], ['Delhi', 125]].map(([city, price]) =>
+      ({ ...listing, ownerId: owner.id, city, price })));
+    const target = targets[2];
+    const path = 'books/' + target.id;
+    for (const t of targets) await b('books/' + t.id + '/save', 200, { saved: true }, 'PUT');
+    await a('books/' + mine.id + '/save', 200, { saved: true }, 'PUT');
+    const library = await b('books/library', 200);
+    assert.deepEqual(library.matches.filter(m => m.offered._id === mine.id).map(m => m.wanted._id),
+      [target.id, targets[1].id, targets[0].id]);
+    assert.equal((await c('books/library', 200)).matches.length, 0);
+    await a(path + '/report', 403, { reason: 'own' });
+    await b(path + '/report', 400, { reason: ' ' });
+    await b(path + '/report', 204, { reason: 'Misleading description' });
+    await b(path + '/report', 204, { reason: 'Wrong edition' });
+    await b('admin/reports', 403);
+    const moderator = await User.findOne({ email: 'c@example.com' });
+    await User.updateOne({ _id: moderator._id }, { role: 'admin', adminApproved: true });
+    try {
+      const { reports } = await c('admin/reports', 200);
+      assert.equal(reports.filter(r => r.book === target.id).length, 1);
+      const chat = reports.find(r => r.kind === 'chat');
+      assert.ok(chat);
+      await c('admin/reports/chat/' + chat._id, 204, { resolution: 'reviewed' }, 'PATCH');
+      const route = 'admin/reports/listing/' + reports.find(r => r.book === target.id)._id;
+      await b(route, 403, { resolution: 'paused' }, 'PATCH');
+      await c(route, 204, { resolution: 'paused' }, 'PATCH');
+      await c(route, 409, { resolution: 'dismissed' }, 'PATCH');
+      await guest(path, 404);
+      assert.equal((await c('admin/reports?closed=true', 200)).reports.length, 2);
+      const after = await b('books/library', 200);
+      assert.deepEqual(after.wishlist.find(row => row._id === target.id), { _id: target.id, unavailable: true });
+      assert.ok(!after.matches.some(m => m.wanted._id === target.id));
+      await b(path + '/save', 200, { saved: false }, 'PUT');
+      assert.ok(!(await b('books/library', 200)).wishlist.some(row => row._id === target.id));
+    } finally {
+      await User.updateOne({ _id: moderator._id }, { role: 'user', adminApproved: false });
+    }
+  });
   await t.test('cash direction, stale replies, atomic swap and protected confirmations', async () => {
     const second = (await b('books', 201, await withPhotos(listing))).book;
     const data = { targetBookId: book._id, offeredBookId: second._id, extraAmount: 15, payer: 'seller' };
@@ -232,7 +273,13 @@ test('account lifecycle and marketplace permissions', { timeout: 120000 }, async
     await b('reviews', 403, { transactionId: deal._id, rating: 4 });
     assert.equal((await a(tx + '/confirm', 200, {})).transaction.deliveryStatus, 'complete');
     assert.equal(await Book.countDocuments({ status: 'Completed', forSale: false }), 2);
-    await b('reviews', 201, { transactionId: deal._id, rating: 4 });
+    await c('reviews', 403, { transactionId: deal._id, rating: 5 });
+    await b('reviews', 400, { transactionId: deal._id, rating: 4.5 });
+    await b('reviews', 201, { transactionId: deal._id, rating: 4, comment: 'Helpful' });
+    const [review] = JSON.parse(await guest('reviews/' + owner.id, 200));
+    assert.equal(review.comment, 'Helpful');
+    assert.equal(review.transactionId, undefined);
+    assert.equal((await User.findById(owner.id)).rating, 4);
     await b('reviews', 409, { transactionId: deal._id, rating: 4 });
   });
   await t.test('competing buyers and duplicate acceptance retries', async () => {
