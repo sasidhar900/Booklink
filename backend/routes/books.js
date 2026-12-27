@@ -4,7 +4,7 @@ import { rateLimit } from 'express-rate-limit';
 import { metadata } from '../isbn.js';
 import Book from '../models/Book.js';
 import User from '../models/User.js';
-import { auth, verified, self, identify, wrap } from '../session.js';
+import { auth, verified, self, identify, wrap, visibleScope } from '../session.js';
 import { multipart, storePhoto, removePhotos, localPath } from '../photos.js';
 
 const router = express.Router();
@@ -15,13 +15,13 @@ const literal = value => new RegExp(value.slice(0, 100).replace(/[.*+?^${}()|[\]
 
 router.get('/', wrap(async (req, res) => {
   const q = req.query;
-  const filter = { ...publicBooks };
+  const user = await identify(req.headers);
+  const filter = { ...publicBooks, practice: visibleScope(user) };
   for (const key of ['category', 'condition', 'mode']) {
     if (typeof q[key] === 'string' && q[key]) filter[key] = q[key];
   }
   if (q.exchange === 'true') filter.exchangeAvailable = true;
   if (q.saved === 'true' || q.matches === 'true') {
-    const user = await identify(req.headers);
     if (!user) return res.sendStatus(401);
     filter._id = { $in: user.wishlist };
     if (q.matches === 'true') {
@@ -53,9 +53,9 @@ router.get('/', wrap(async (req, res) => {
 
 // Return only reciprocal pairs, never another reader's full wishlist.
 router.get('/library', auth, wrap(async (req, res) => {
-  const fields = 'title author city price mode imageURL ownerId exchangeAvailable condition';
+  const fields = 'practice title author city price mode imageURL ownerId exchangeAvailable condition';
   const [wishlist, mine] = await Promise.all([
-    Book.find({ ...publicBooks, _id: { $in: req.user.wishlist } }).select(fields).lean(),
+    Book.find({ ...publicBooks, practice: visibleScope(req.user), _id: { $in: req.user.wishlist } }).select(fields).lean(),
     Book.find({ ...publicBooks, ownerId: req.user.id, exchangeAvailable: true }).select(fields).lean()
   ]);
   const owned = new Map(mine.map(book => [String(book._id), book]));
@@ -70,7 +70,7 @@ router.get('/library', auth, wrap(async (req, res) => {
     if (!partner || !wanted.exchangeAvailable) continue;
     for (const id of partner.wishlist) {
       const offered = owned.get(String(id));
-      if (!offered) continue;
+      if (!offered || String(offered.practice) !== String(wanted.practice)) continue;
       const sameCity = Boolean(wanted.city && wanted.city.trim().toLowerCase() === offered.city?.trim().toLowerCase());
       const difference = wanted.price && offered.price ? Math.abs(wanted.price - offered.price) : null;
       matches.push({ _id: wanted._id + ':' + offered._id, wanted, offered, name: partner.name, sameCity, difference });
@@ -85,7 +85,7 @@ router.get('/library', auth, wrap(async (req, res) => {
 router.post('/:id/report', auth, verified, rateLimit({ windowMs: 60000, limit: 5, keyGenerator: req => req.user.id }), wrap(async (req, res) => {
   const reason = req.body?.reason;
   if (typeof reason !== 'string' || !reason.trim() || reason.length > 500) return res.sendStatus(400);
-  const book = await Book.findOne({ _id: req.params.id, ...publicBooks, sample: { $ne: true } });
+  const book = await Book.findOne({ _id: req.params.id, ...publicBooks, practice: visibleScope(req.user), sample: { $ne: true } });
   if (!book) return res.sendStatus(404);
   if (String(book.ownerId) === req.user.id) return res.sendStatus(403);
   await ListingReport.updateOne({ reporter: req.user._id, book: book._id }, {
@@ -106,15 +106,18 @@ router.get('/user/:userId', auth, self, wrap(async (req, res) => {
 }));
 
 router.get('/isbn/:isbn', wrap(async (req, res) => {
-  const book = await Book.findOne({ ...publicBooks, isbn: req.params.isbn });
+  const book = await Book.findOne({ ...publicBooks, practice: visibleScope(await identify(req.headers)), isbn: req.params.isbn });
   if (!book) return res.sendStatus(404);
   res.json(book);
 }));
 
 async function visible(req, book) {
   if (!book) return false;
+  const viewer = await identify(req.headers);
+  if (book.practice && String(book.practice) !== String(viewer?.demoOwner || viewer?._id)) return false;
+  if (!book.practice && viewer?.demoOwner) return false;
   if (book.isActive && book.forSale) return true;
-  return (await identify(req.headers))?.id === String(book.ownerId);
+  return viewer?.id === String(book.ownerId);
 }
 
 router.get('/photos/:key', wrap(async (req, res) => {
@@ -132,7 +135,7 @@ router.get('/:id', wrap(async (req, res) => {
 
 router.put('/:id/save', auth, wrap(async (req, res) => {
   if (typeof req.body?.saved !== "boolean") return res.sendStatus(400);
-  if (req.body.saved && !await Book.exists({ ...publicBooks, sample: { $ne: true }, _id: req.params.id })) return res.sendStatus(404);
+  if (req.body.saved && !await Book.exists({ ...publicBooks, practice: visibleScope(req.user), sample: { $ne: true }, _id: req.params.id })) return res.sendStatus(404);
   const op = req.body.saved ? '$addToSet' : '$pull';
   const user = await User.findByIdAndUpdate(req.user.id, { [op]: { wishlist: req.params.id } }, { new: true });
   res.json({ wishlist: user.wishlist });
@@ -168,7 +171,7 @@ function applyFields(book, data, count) {
 
 async function saveListing(req, res) {
   const created = !req.params.id;
-  const book = created ? new Book({ ownerId: req.user.id, city: req.user.address?.city }) : await Book.findById(req.params.id);
+  const book = created ? new Book({ practice: req.user.demoOwner, ownerId: req.user.id, city: req.user.address?.city }) : await Book.findById(req.params.id);
   if (!book) return res.sendStatus(404);
   if (String(book.ownerId) !== req.user.id) return res.sendStatus(403);
   if (!book.forSale) return res.status(409).json({ error: 'This listing is no longer available.' });

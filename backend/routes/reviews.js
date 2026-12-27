@@ -3,13 +3,14 @@ import mongoose from 'mongoose';
 import Review from '../models/Review.js';
 import User from '../models/User.js';
 import Transaction from '../models/Transaction.js';
-import { auth, verified, wrap } from '../session.js';
+import { auth, verified, wrap, identify, scope } from '../session.js';
 
 const router = express.Router();
 
 router.get('/:userId', wrap(async (req, res) => {
-  const reviews = await Review.find({ reviewedUserId: req.params.userId })
-    .select('rating comment createdAt reviewerId').populate('reviewerId', 'name')
+  const viewer = await identify(req.headers);
+  const reviews = await Review.find({ reviewedUserId: req.params.userId, practice: { $in: [null, scope(viewer)] } })
+    .select('rating comment createdAt reviewerId practice').populate('reviewerId', 'name')
     .sort({ createdAt: -1 });
   res.json(reviews);
 }));
@@ -30,10 +31,11 @@ router.post('/', auth, verified, wrap(async (req, res) => {
   let review;
   try {
     await mongoose.connection.transaction(async session => {
-      [review] = await Review.create([{ reviewerId, reviewedUserId, rating, comment: comment.trim(), transactionId }], { session });
+      [review] = await Review.create([{ practice: deal.practice, reviewerId, reviewedUserId, rating, comment: comment.trim(), transactionId }], { session });
+      if (deal.practice) return;
       // Competing updates to this reader cause a retry with a fresh snapshot.
       const [stats] = await Review.aggregate([
-        { $match: { reviewedUserId } },
+        { $match: { reviewedUserId, practice: null } },
         { $group: { _id: null, rating: { $avg: '$rating' }, totalReviews: { $sum: 1 } } }
       ]).session(session);
       await User.updateOne({ _id: reviewedUserId }, { rating: stats.rating, totalReviews: stats.totalReviews }, { session });

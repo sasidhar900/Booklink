@@ -105,6 +105,35 @@ test('production service serves React, protects API routes and issues secure coo
   }
   const me = await get('/api/auth/me', { headers: { Cookie: cookies.map(c => c.split(';')[0]).join('; ') } });
   assert.equal((await me.json()).user.email, email);
+  const Cookie = cookies.map(c => c.split(';')[0]).join('; ');
+  const request = async (path, demo = false, body) => {
+    const r = await get('/api/' + path, { headers: { Cookie, 'Content-Type': 'application/json', 'X-Demo-Reader': demo ? '1' : '0' },
+      method: body ? 'POST' : 'GET', body: JSON.stringify(body) });
+    assert.ok(r.ok, path + ' returned ' + r.status);
+    if (r.status !== 204) return r.json();
+  };
+  await request('auth/practice', false, {});
+  await request('auth/practice', false, {});
+  const reader = (await request('auth/me', true)).user;
+  assert.equal(reader.demo, true);
+  assert.equal(reader.role, 'user');
+  assert.equal((await request('books', true)).total, 10);
+  assert.equal((await (await get('/api/books')).json()).total, 8);
+  assert.equal((await request('books/library')).matches.length, 1);
+  assert.equal((await request('chats')).threads.length, 2);
+  const offers = await request('exchanges');
+  assert.equal(offers.length, 2);
+  const swap = offers.find(o => o.offeredBookId);
+  assert.equal((await get('/api/books/' + swap.targetBookId._id)).status, 404);
+  const { transaction } = await request('exchanges/' + swap._id + '/accept', false, { revision: 1 });
+  const confirm = 'transactions/' + transaction._id + '/confirm';
+  await request(confirm, true, {});
+  assert.equal((await request(confirm, false, {})).transaction.deliveryStatus, 'complete');
+  await request('reviews', true, { transactionId: transaction._id, rating: 4 });
+  const reviews = 'reviews/' + transaction.sellerId;
+  assert.equal((await request(reviews)).length, 1);
+  assert.deepEqual(await (await get('/api/' + reviews)).json(), []);
+  assert.equal((await User.findById(transaction.sellerId)).totalReviews, 0);
   const logout = await get('/api/auth/logout', { method: 'POST', headers: { Cookie: cookies.map(c => c.split(';')[0]).join('; ') } });
   assert.equal(logout.status, 204);
 });

@@ -1,3 +1,5 @@
+import { createPractice } from '../practice.js';
+import { previewEnabled, verified } from '../session.js';
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import { deliverLink } from '../mail.js';
@@ -14,6 +16,8 @@ const clean = value => typeof value === 'string' ? value.trim() : '';
 const normalize = email => clean(email).toLowerCase();
 const validPassword = password => typeof password === 'string' && password.length >= 10 && Buffer.byteLength(password) <= 72;
 const profile = u => ({
+  canPractice: previewEnabled() && u.accountVerified && !u.demoOwner,
+  demo: Boolean(u.demoOwner), hasDemo: Boolean(u.demoReader),
   wishlist: u.wishlist, id: u.id, _id: u.id, name: u.name, email: u.email, city: u.address?.city,
   phone: u.phone, college: u.college, profileImage: u.profileImage,
   role: u.role === 'admin' && u.adminApproved ? 'admin' : 'user', accountVerified: u.accountVerified
@@ -54,7 +58,7 @@ router.post('/register', limit(10), wrap(async (req, res) => {
 }));
 
 router.post('/login', limit(12), wrap(async (req, res) => {
-  const user = await User.findOne({ email: normalize(req.body.email), isActive: true }).select('+passwordHash');
+  const user = await User.findOne({ email: normalize(req.body.email), isActive: true, demoOwner: null }).select('+passwordHash');
   if (!user || typeof req.body.password !== 'string' || !await bcrypt.compare(req.body.password, user.passwordHash)) {
     return res.status(401).json({ error: 'Invalid credentials' });
   }
@@ -91,6 +95,11 @@ for (const purpose of ['verify', 'reset']) {
 }
 
 router.use(auth);
+router.post('/practice', verified, wrap(async (req, res) => {
+  if (!previewEnabled() || req.user.demoOwner) return res.sendStatus(403);
+  await createPractice(req.user.id);
+  res.sendStatus(204);
+}));
 router.get('/me', (req, res) => res.json({ user: profile(req.user) }));
 router.post('/resend', limit(5), wrap(async (req, res) => {
   if (!req.user.accountVerified) {
@@ -109,7 +118,7 @@ router.patch('/me', wrap(async (req, res) => {
   res.json({ user: profile(user) });
 }));
 router.post('/logout-all', wrap(async (req, res) => {
-  await Session.deleteMany({ userId: req.user.id });
+  await Session.deleteMany({ userId: req.user.demoOwner || req.user.id });
   await logout(req, res);
 }));
 export default router;

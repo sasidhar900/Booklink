@@ -43,8 +43,9 @@ function terms(offer, book, data, actor) {
 const available = { sample: { $ne: true }, isActive: true, forSale: true, status: 'Published', reservationId: null };
 const atomic = fn => mongoose.connection.transaction(fn, { writeConcern: { w: 'majority' } });
 
-export function propose(actor, data) {
-  return atomic(async session => {
+export function propose(actor, data, existingSession) {
+  const execute = async session => {
+    const reader = await User.findById(actor).session(session);
     const target = objectId(data.targetBookId);
     const offered = data.offeredBookId == null ? null : objectId(data.offeredBookId);
     const ids = [target, offered].filter(Boolean);
@@ -58,6 +59,9 @@ export function propose(actor, data) {
     }
     const book = books.get(target);
     const other = books.get(offered);
+    const scope = String(reader.demoOwner || reader._id);
+    requireState(book.practice ? String(book.practice) === scope : !reader.demoOwner, 'Private practice listing', 403);
+    requireState(!other || String(other.practice) === String(book.practice), 'Choose a book from the same practice session', 400);
     requireState(String(book.ownerId) !== actor, 'You cannot request your own book', 400);
     if (other) {
       requireState(String(other.ownerId) === actor, 'You do not own the offered book', 403);
@@ -72,11 +76,14 @@ export function propose(actor, data) {
     terms(offer, book, data, actor);
     await offer.save({ session });
     return offer;
-  });
+  };
+  return existingSession ? execute(existingSession) : atomic(execute);
 }
 
 async function reserve(offer, session) {
+  const target = await Book.findById(offer.targetBookId).session(session);
   const deal = new Deal({
+    practice: target?.practice,
     buyerId: offer.requesterId, sellerId: offer.sellerId, bookId: offer.targetBookId,
     offeredBookId: offer.offeredBookId, exchangeRequestId: offer._id,
     targetTitle: offer.targetTitle, offeredTitle: offer.offeredTitle,

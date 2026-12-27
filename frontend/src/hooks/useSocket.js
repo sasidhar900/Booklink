@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
-import { API_URL, chatAPI } from '../services/api';
+import { API_URL, chatAPI, practiceReader } from '../services/api';
 
 export const Inbox = createContext(null);
 export const useInbox = () => useContext(Inbox);
@@ -22,7 +22,7 @@ export function useSocket(userId) {
         }
       } catch { if (ticket === serial) fail(true); }
     }
-    const socket = io(new URL(API_URL, location.href).origin, { withCredentials: true });
+    const socket = io(new URL(API_URL, location.href).origin, { withCredentials: true, auth: { demo: practiceReader } });
     socket.on('connect', refresh);
     socket.on('chat:update', refresh);
     window.addEventListener('focus', refresh);

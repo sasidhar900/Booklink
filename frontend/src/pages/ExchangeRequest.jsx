@@ -47,7 +47,7 @@ export default function ExchangeRequest() {
         }
         setTarget(data);
         change({ amount: swap ? 0 : data.price, payer: 'requester' });
-        const eligible = (mine?.data.books || []).filter(b => b.isActive && b.forSale && b.exchangeAvailable);
+        const eligible = (mine?.data.books || []).filter(b => b.isActive && b.forSale && b.exchangeAvailable && b.practice === data.practice);
         setBooks(eligible);
         choose(eligible.some(b => b._id === offer) ? offer : '');
       }).catch(() => { if (active) warn('Could not load the listing.'); });

@@ -41,9 +41,9 @@ export function SampleCover({ book }) {
 export default function BookCard({ book }) {
   return <article className="book-card">
     <Link to={'/books/' + book._id}>
-      <div className="cover">{book.sample ? <SampleCover book={book}/> : book.imageURL ? <img loading="lazy" src={photoURL(book.imageURL)} alt={book.title}/> : <FiBook/>}</div>
+      <div className="cover">{book.sample || (book.practice && !book.imageURL) ? <SampleCover book={book}/> : book.imageURL ? <img loading="lazy" src={photoURL(book.imageURL)} alt={book.title}/> : <FiBook/>}</div>
       <div className="card-copy">
-        <div className="line"><b>{price(book)}</b><small>{book.sample ? 'Sample' : book.condition}</small></div>
+        <div className="line"><b>{price(book)}</b><small>{book.sample ? 'Sample' : book.practice ? 'Practice' : book.condition}</small></div>
         <h3>{book.title}</h3>
         <p>{book.author}</p>
         <div className="line muted"><span><FiMapPin/> {book.city || book.ownerId?.address?.city}</span>{book.exchangeAvailable && <span>Swaps welcome</span>}</div>

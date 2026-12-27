@@ -16,6 +16,7 @@ import AccountLink from './pages/AccountLink';
 import Profile from './pages/Profile';
 import AdminPanel from './pages/AdminPanel';
 
+import { practiceReader } from './services/api';
 import Chat from './pages/Chat';
 import { useAuth } from './hooks/useAuth';
 import { Inbox, useSocket } from './hooks/useSocket';
@@ -31,6 +32,10 @@ function App() {
     <AuthProvider>
       <Messages><BrowserRouter>
         {import.meta.env.MODE === 'demo' && <div className="text-center bg-amber-100 p-2">Local demo · Fictional listings and readers · Changes reset on restart</div>}
+        {practiceReader && <div className="text-center bg-amber-100 p-2">Ravi · Private demo reader · <button className="underline" onClick={() => {
+          sessionStorage.removeItem('practiceReader');
+          location.assign('/dashboard');
+        }}>Return to my profile</button></div>}
         <Navbar />
         <Routes>
           <Route path="/" element={<Home />} />

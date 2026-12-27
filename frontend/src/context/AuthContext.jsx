@@ -37,6 +37,10 @@ export function AuthProvider({ children }) {
   async function logout(all = false) {
     await api.post(all ? '/auth/logout-all' : '/auth/logout');
     setUser(null);
+    if (sessionStorage.getItem('practiceReader')) {
+      sessionStorage.removeItem('practiceReader');
+      location.assign('/login');
+    }
   }
   async function editProfile(fields) {
     const { data } = await api.patch('/auth/me', fields);

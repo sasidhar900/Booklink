@@ -146,3 +146,9 @@ Manual walkthrough
 5. Search for a nonexistent title and use Browse all books to recover.
 
 The quality workflow runs on pushes to main, pull requests and manual dispatch. It builds, tests, and packages the production frontend for seven days. No deployment credentials are used and the workflow has no publish-to-host step. Deploy the integrated backend and frontend only after the hosted checks are authorized.
+
+## Two-tab walkthrough on the hosted preview
+
+A verified reader on the booklink_preview database can choose Dashboard → Create demo reader once. Open Ravi in another tab and keep the first tab on your own dashboard. Both tabs share the login session. Ravi has no separate password or administrator permissions. Use Return to my profile to switch back. Signing out ends both views.
+
+Practice data includes five books per side, two incoming offers, reciprocal saves, a pending chat and a simulated accepted chat. Counter the purchase as yourself, refresh Ravi’s Sent view and accept there. Confirm the simulated handoff in each tab, then review. Practice ratings are excluded from public reviews and averages. New listings created in Ravi’s tab are practice listings. Your own new listings use the normal public flow. Use non-sensitive photos because hosted image URLs can be shared. Reopening Ravi preserves progress.

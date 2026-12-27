@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 
 const ReviewSchema = new mongoose.Schema({
+  practice: mongoose.Schema.Types.ObjectId,
   reviewerId: { 
     type: mongoose.Schema.Types.ObjectId, 
     ref: 'User', 

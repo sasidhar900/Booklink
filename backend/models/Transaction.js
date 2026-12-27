@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 
 const ref = (model, required = true) => ({ type: mongoose.Schema.Types.ObjectId, ref: model, required });
 const schema = new mongoose.Schema({
+  practice: mongoose.Schema.Types.ObjectId,
   buyerId: ref('User'),
   sellerId: ref('User'),
   bookId: ref('Book'),

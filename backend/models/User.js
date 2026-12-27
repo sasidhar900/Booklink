@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 const UserSchema = new mongoose.Schema({
   name: { type: String, required: true, index: true },
   email: { type: String, trim: true, lowercase: true, required: true, unique: true, index: true },
+  demoOwner: { type: mongoose.Schema.Types.ObjectId, unique: true, sparse: true },
+  demoReader: mongoose.Schema.Types.ObjectId,
   wishlist: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Book' }],
   college: String,
   verify: { type: { digest: String, expiresAt: Date }, select: false },

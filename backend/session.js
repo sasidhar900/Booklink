@@ -63,7 +63,10 @@ export async function identify(headers) {
   if (!claims.sid || !await Session.exists({
     _id: claims.sid, userId: claims.sub, expiresAt: { $gt: new Date() }
   })) return null;
-  return User.findOne({ _id: claims.sub, isActive: true });
+  const owner = await User.findOne({ _id: claims.sub, isActive: true });
+  if (headers['x-demo-reader'] !== '1') return owner;
+  if (!owner?.accountVerified || !owner.demoReader || !previewEnabled()) return null;
+  return User.findOne({ _id: owner.demoReader, demoOwner: owner._id, role: 'user', isActive: true });
 }
 
 export const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -78,3 +81,7 @@ export const admin = (req, res, next) => req.user.role === 'admin' && req.user.a
   ? next() : res.status(403).json({ error: 'Administrator access required' });
 export const self = (req, res, next) => req.user.id === req.params.userId
   ? next() : res.status(403).json({ error: 'Private account' });
+
+export const previewEnabled = () => process.env.BOOKLINK_DB_NAME === 'booklink_preview' && User.db.name === 'booklink_preview';
+export const scope = user => user?.demoOwner || user?._id || null;
+export const visibleScope = user => user?.demoOwner ? user.demoOwner : { $in: [null, scope(user)] };

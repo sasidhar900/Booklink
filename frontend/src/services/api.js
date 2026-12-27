@@ -9,6 +9,13 @@ const api = axios.create({
 
 });
 
+if (location.pathname === '/practice-reader') {
+  sessionStorage.setItem('practiceReader', '1');
+  history.replaceState(null, '', '/dashboard');
+}
+export const practiceReader = sessionStorage.getItem('practiceReader') === '1';
+if (practiceReader) api.defaults.headers.common['X-Demo-Reader'] = '1';
+
 let refreshing;
 api.interceptors.response.use(response => response, async error => {
   const request = error.config;

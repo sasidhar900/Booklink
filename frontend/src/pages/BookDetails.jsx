@@ -13,7 +13,7 @@ export function Listing({ book, children }) {
   const seller = book.ownerId;
   return <section className="detail">
     <div>
-      <div className="gallery">{book.sample ? <SampleCover book={book}/> : photos.length ? <img alt={book.title || 'Listing'} src={photos[active] || photos[0]}/> : 'Add photos to preview your book'}</div>
+      <div className="gallery">{book.sample || (book.practice && !photos.length) ? <SampleCover book={book}/> : photos.length ? <img alt={book.title || 'Listing'} src={photos[active] || photos[0]}/> : 'Add photos to preview your book'}</div>
       <div className="thumbs">{photos.map((src, i) => <button type="button" aria-pressed={active === i} key={src} onClick={() => select(i)}>
         <img src={src} alt={'View photo ' + (i + 1)}/>
       </button>)}</div>
@@ -25,6 +25,7 @@ export function Listing({ book, children }) {
       <h3>{price(book)} {book.originalPrice > 0 && <del>₹{book.originalPrice}</del>}</h3>
       <p>{book.mode}{book.negotiable && book.price > 0 ? ' · Negotiable' : ''}</p>
       <p><FiMapPin/> Local pickup · {[book.locality, book.city, book.college].filter(Boolean).join(', ')}</p>
+      {book.practice && <b>Private practice book · Simulated handoff only</b>}
       {children}
       <hr/>
       <p className="whitespace-pre-line">{book.description}</p>

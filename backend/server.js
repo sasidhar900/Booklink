@@ -128,7 +128,8 @@ app.use((err, req, res, next) => {
 // No client-controlled broadcasts. Chat delivery requires a consent record.
 io.use(async (socket, next) => {
   try {
-    const user = await identify(socket.handshake.headers);
+    const user = await identify({ ...socket.handshake.headers,
+      'x-demo-reader': socket.handshake.auth?.demo ? '1' : '0' });
     if (socket.handshake.headers.origin !== origin || !user?.accountVerified) return next(new Error('Unauthorized'));
     socket.data.userId = user.id;
     next();

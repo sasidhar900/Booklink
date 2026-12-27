@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { FiRefreshCw } from 'react-icons/fi';
 import { useAuth } from '../hooks/useAuth';
-import { bookAPI, exchangeAPI, transactionAPI, reviewAPI } from '../services/api';
+import api, { bookAPI, exchangeAPI, transactionAPI, reviewAPI } from '../services/api';
 import { photoURL, price } from '../components/BookCard';
 import { MoneyFields } from './ExchangeRequest';
 
@@ -143,6 +143,16 @@ export default function Dashboard() {
   const rows = view === 'listings' && status !== 'All' ? data?.listings.filter(b => b.status === status) : data?.[view];
   return <main className="market wrap dashboard">
     <div className="line"><h1 className="heading">Dashboard</h1><Link to="/settings">Edit profile</Link></div>
+    {user.canPractice && <section className="panel trade">
+      <h3>Practice with Ravi</h3>
+      <p>Use two tabs to negotiate, chat and confirm a handoff. Practice books and reviews stay private.</p>
+      {user.hasDemo ? <a className="btn outline" href="/practice-reader" target="_blank" rel="noopener noreferrer">Open Ravi in another tab ↗</a>
+        : <><p>Add five practice books per reader, two incoming offers, a wishlist match and two chats.</p>
+          <button className="btn" disabled={busy} onClick={() => run(async () => {
+            await api.post('/auth/practice');
+            location.reload();
+          })}>Create demo reader</button></>}
+    </section>}
     <div className="actions mt-4">
       {user.accountVerified && <Link className="underline" to="/chat">Chat requests and messages{notifications ? ' (' + notifications + ')' : ''}</Link>}
       {user.role === 'admin' && <Link className="underline" to="/admin">Manage reports</Link>}

@@ -7,9 +7,9 @@ export function Reviews({ rows }) {
   if (!rows.length) return <p>No reviews yet.</p>;
   const average = rows.reduce((sum, r) => sum + r.rating, 0) / rows.length;
   return <section>
-    <strong>★ {average.toFixed(1)} / 5 · {rows.length} verified {rows.length === 1 ? 'review' : 'reviews'}</strong>
+    {!rows.some(r => r.practice) && <strong>★ {average.toFixed(1)} / 5 · {rows.length} verified {rows.length === 1 ? 'review' : 'reviews'}</strong>}
     {rows.map(row => <article key={row._id} className="panel break-words">
-      <b>{row.reviewerId?.name || 'Former reader'} · {row.rating}/5</b>
+      <b>{row.practice && "Practice · "}{row.reviewerId?.name || 'Former reader'} · {row.rating}/5</b>
       <small className="block muted">{new Date(row.createdAt).toLocaleDateString()}</small>
       <p>{row.comment}</p>
     </article>)}
