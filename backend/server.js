@@ -58,14 +58,23 @@ for (const key of ['MONGODB_URI', 'JWT_SECRET']) {
 }
 
 // Avoid accepting requests that would sit in Mongoose's connection queue.
+let startupStep = 'connect';
 try {
   await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
+  startupStep = 'check topology';
   if (process.env.NODE_ENV === 'production') await requireTransactions(mongoose.connection.db);
+  startupStep = 'validate reservation duration';
   reservationHours();
-  await Promise.all([Offer.init(), Deal.init(), Review.init(), Conversation.init(), Pair.init(), Report.init(), ListingReport.init(), Message.init()]);
+  for (const model of [Offer, Deal, Review, Conversation, Pair, Report, ListingReport, Message]) {
+    startupStep = 'initialize ' + model.modelName;
+    await model.init();
+  }
   console.log('MongoDB connected');
 } catch (error) {
-  console.error('Database startup failed. Check replica set, credentials, indexes and reservation settings.', error.name);
+  const reason = /authentication failed|bad auth/i.test(error.message) ? 'authentication failed'
+    : /not authorized/i.test(error.message) ? 'permission denied'
+    : /index.*conflict/i.test(error.message) ? 'index conflict' : error.name;
+  console.error('Database startup failed:', startupStep, reason, Number.isInteger(error.code) ? error.code : '');
   process.exit(1);
 }
 
