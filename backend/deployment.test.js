@@ -38,7 +38,8 @@ test('production service serves React, protects API routes and issues secure coo
   const origin = 'https://example.onrender.com';
   const server = spawn(process.execPath, ['server.js'], {
     env: {
-      ...process.env, NODE_ENV: 'production', MONGODB_URI: uri, JWT_SECRET: randomUUID(),
+      ...process.env, NODE_ENV: 'production', MONGODB_URI: db.getUri('legacy'), JWT_SECRET: randomUUID(),
+      BOOKLINK_DB_NAME: 'booklink_deploy_test',
       HOST: '127.0.0.1', PORT: '0', TRUST_PROXY_HOPS: '1', FRONTEND_URL: '', RENDER_EXTERNAL_URL: origin,
       CLOUDINARY_CLOUD_NAME: 'fixture', CLOUDINARY_API_KEY: 'fixture', CLOUDINARY_API_SECRET: 'fixture',
       RESEND_API_KEY: 'fixture', SMTP_URL: '', MAIL_FROM: 'test@example.com'

@@ -73,6 +73,8 @@ Run the backend tests and frontend build as above. In a disposable database the 
 
 ## Phase 3 · Render deployment
 
+For an isolated production preview, set BOOKLINK_DB_NAME to booklink_preview in Render. This overrides the database name in MONGODB_URI for application data. Grant the database user access to the preview database. Do not reuse legacy records without a migration.
+
 The root render.yaml builds the React client and starts Express as one free web service. The production client calls /api on the same HTTPS origin. Express handles browser refreshes on nested pages, keeps missing API paths separate from React and serves hashed assets with immutable caching. The local Vite workflow is unchanged.
 
 1. Connect the repository to a [Render Blueprint](https://dashboard.render.com/blueprints) on main. Check that the free plan is selected. [Free services](https://render.com/docs/free) sleep after inactivity and block common SMTP ports.

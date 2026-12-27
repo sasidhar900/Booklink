@@ -60,7 +60,11 @@ for (const key of ['MONGODB_URI', 'JWT_SECRET']) {
 // Avoid accepting requests that would sit in Mongoose's connection queue.
 let startupStep = 'connect';
 try {
-  await mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 10000 });
+  const options = { serverSelectionTimeoutMS: 10000 };
+  if (process.env.NODE_ENV === 'production' && process.env.BOOKLINK_DB_NAME) {
+    options.dbName = process.env.BOOKLINK_DB_NAME;
+  }
+  await mongoose.connect(process.env.MONGODB_URI, options);
   startupStep = 'check topology';
   if (process.env.NODE_ENV === 'production') await requireTransactions(mongoose.connection.db);
   startupStep = 'validate reservation duration';
