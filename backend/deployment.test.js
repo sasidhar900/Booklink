@@ -24,6 +24,8 @@ test('HTTPS mail propagates delivery failures without printing tokens', async t 
   assert.equal(endpoint, 'https://api.resend.com/emails');
   assert.equal(options.headers.Authorization, 'Bearer fixture');
   assert.match(JSON.parse(options.body).text, /verify#sample/);
+  mock.mock.mockImplementation(async () => Response.json({ message: 'You can only send testing emails to your own email address' }, { status: 403 }));
+  await assert.rejects(deliverLink('reader@example.com', 'verify', 'https://example.com/verify#sample', 60), { restricted: true });
   mock.mock.mockImplementation(async () => new Response(null, { status: 403 }));
   await assert.rejects(deliverLink('reader@example.com', 'reset', 'sample', 15), /delivery failed/);
 });
@@ -34,12 +36,12 @@ test('production service serves React, protects API routes and issues secure coo
   timeout: 120000
 }, async t => {
   const db = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
-  const uri = db.getUri('booklink_deploy_test');
+  const uri = db.getUri('booklink_preview');
   const origin = 'https://example.onrender.com';
   const server = spawn(process.execPath, ['server.js'], {
     env: {
       ...process.env, NODE_ENV: 'production', MONGODB_URI: db.getUri('legacy'), JWT_SECRET: randomUUID(),
-      BOOKLINK_DB_NAME: 'booklink_deploy_test',
+      BOOKLINK_DB_NAME: 'booklink_preview',
       HOST: '127.0.0.1', PORT: '0', TRUST_PROXY_HOPS: '1', FRONTEND_URL: '', RENDER_EXTERNAL_URL: origin,
       CLOUDINARY_CLOUD_NAME: 'fixture', CLOUDINARY_API_KEY: 'fixture', CLOUDINARY_API_SECRET: 'fixture',
       RESEND_API_KEY: 'fixture', SMTP_URL: '', MAIL_FROM: 'test@example.com'
@@ -81,6 +83,11 @@ test('production service serves React, protects API routes and issues secure coo
   assert.equal((await get('/api/health')).status, 200);
   assert.equal((await get('/api/books', { headers: { Origin: 'https://other.example' } })).status, 403);
   await mongoose.connect(uri);
+  const { seedPreview } = await import('./preview.js');
+  await seedPreview();
+  const catalog = await (await get('/api/books')).json();
+  assert.equal(catalog.total, 8);
+  assert.ok(catalog.books.every(book => book.sample && !book.ownerId.email));
   const email = 'test@example.com';
   const password = randomUUID();
   await User.create({ name: 'Test', email, passwordHash: await bcrypt.hash(password, 4), accountVerified: true });

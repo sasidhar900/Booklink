@@ -93,7 +93,13 @@ for (const purpose of ['verify', 'reset']) {
 router.use(auth);
 router.get('/me', (req, res) => res.json({ user: profile(req.user) }));
 router.post('/resend', limit(5), wrap(async (req, res) => {
-  if (!req.user.accountVerified) await sendLink(req.user, 'verify');
+  if (!req.user.accountVerified) {
+    try { await sendLink(req.user, 'verify'); }
+    catch (err) {
+      if (err.restricted) return res.status(403).json({ error: 'This preview can email only the Resend account owner. Sign out and use that address to register or sign in.' });
+      return res.status(503).json({ error: 'Verification email could not be sent. Please try again later.' });
+    }
+  }
   res.sendStatus(204);
 }));
 router.patch('/me', wrap(async (req, res) => {

@@ -14,7 +14,13 @@ export async function deliverLink(to, purpose, link, minutes) {
       body: JSON.stringify(mail),
       signal: AbortSignal.timeout(10000)
     });
-    if (!response.ok) throw new Error('Email delivery failed');
+    if (!response.ok) {
+      const detail = await response.json().catch(() => null);
+      if (response.status === 403 && /only send testing emails|only send to your own email/i.test(detail?.message || '')) {
+        throw Object.assign(new Error('Email delivery failed'), { restricted: true });
+      }
+      throw new Error('Email delivery failed');
+    }
     return;
   }
   if (SMTP_URL) return nodemailer.createTransport(SMTP_URL).sendMail(mail);

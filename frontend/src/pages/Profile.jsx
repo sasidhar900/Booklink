@@ -20,7 +20,8 @@ export default function Profile() {
       <h1 className="text-2xl font-bold">Account settings</h1>
       <p>{user.email} · {user.accountVerified ? 'Verified' : 'Unverified'}</p>
       {!user.accountVerified && <div className="bg-amber-50 p-4 rounded-lg space-y-2">
-        <p>Verify your email to list books and make offers. Open the link sent to your email.</p>
+        <p>Verify your email to list books and make offers. Open the email link and confirm verification, then refresh this page.</p>
+        {location.hostname === 'booklink-70w9.onrender.com' && <p>This preview can send verification links only to the address used to sign in to Resend. For another address, sign out and register with that email instead.</p>}
         {import.meta.env.DEV && <p>For local testing without SMTP, check the backend terminal.</p>}
         <button disabled={busy} className="text-blue-700 underline" onClick={() => run(() => api.post('/auth/resend'), 'New link sent.')}>Resend verification link</button>
       </div>}

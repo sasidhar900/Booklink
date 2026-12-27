@@ -40,7 +40,7 @@ function terms(offer, book, data, actor) {
   offer.history.push({ amount, actor, payerId: offer.payerId, at: new Date() });
 }
 
-const available = { isActive: true, forSale: true, status: 'Published', reservationId: null };
+const available = { sample: { $ne: true }, isActive: true, forSale: true, status: 'Published', reservationId: null };
 const atomic = fn => mongoose.connection.transaction(fn, { writeConcern: { w: 'majority' } });
 
 export function propose(actor, data) {

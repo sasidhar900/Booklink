@@ -36,7 +36,7 @@ router.post('/', limit(5), wrap(async (req, res) => {
   const { book, reason, intro = '' } = req.body || {};
   if (!mongoose.isObjectIdOrHexString(book) || !reasons.includes(reason) || typeof intro !== 'string' || intro.length > 160)
     return res.status(400).json({ error: 'Choose a reason and keep the introduction under 161 characters.' });
-  const listing = await Book.findOne({ _id: book, status: 'Published', forSale: true });
+  const listing = await Book.findOne({ _id: book, status: 'Published', forSale: true, sample: { $ne: true } });
   const requester = req.user.id;
   if (!listing || String(listing.ownerId) === requester) return res.sendStatus(403);
   const recipient = String(listing.ownerId);

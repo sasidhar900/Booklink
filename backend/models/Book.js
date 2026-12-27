@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 const short = { type: String, trim: true, maxlength: 180 };
 const money = { type: Number, min: 0, max: 10000000 };
 const BookSchema = new mongoose.Schema({
+  sample: Boolean,
   ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true, required: true },
   title: { ...short, required: true },
   author: short,

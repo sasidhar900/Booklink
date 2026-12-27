@@ -1,3 +1,4 @@
+import { seedPreview } from './preview.js';
 import ListingReport from './models/ListingReport.js';
 import { configureHost, serveClient, requireTransactions } from './deployment.js';
 import express from 'express';
@@ -72,6 +73,10 @@ try {
   for (const model of [Offer, Deal, Review, Conversation, Pair, Report, ListingReport, Message]) {
     startupStep = 'initialize ' + model.modelName;
     await model.init();
+  }
+  if (process.env.NODE_ENV === 'production' && process.env.BOOKLINK_DB_NAME === 'booklink_preview') {
+    startupStep = 'prepare sample catalog';
+    await seedPreview();
   }
   console.log('MongoDB connected');
 } catch (error) {

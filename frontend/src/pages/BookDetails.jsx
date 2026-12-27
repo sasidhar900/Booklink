@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { FiMapPin, FiArrowLeft } from 'react-icons/fi';
 import { useAuth } from '../hooks/useAuth';
 import { bookAPI } from '../services/api';
-import { Save, photoURL, price } from '../components/BookCard';
+import { SampleCover, Save, photoURL, price } from '../components/BookCard';
 
 export function Listing({ book, children }) {
   const [active, select] = useState(0);
@@ -13,13 +13,13 @@ export function Listing({ book, children }) {
   const seller = book.ownerId;
   return <section className="detail">
     <div>
-      <div className="gallery">{photos.length ? <img alt={book.title || 'Listing'} src={photos[active] || photos[0]}/> : 'Add photos to preview your book'}</div>
+      <div className="gallery">{book.sample ? <SampleCover book={book}/> : photos.length ? <img alt={book.title || 'Listing'} src={photos[active] || photos[0]}/> : 'Add photos to preview your book'}</div>
       <div className="thumbs">{photos.map((src, i) => <button type="button" aria-pressed={active === i} key={src} onClick={() => select(i)}>
         <img src={src} alt={'View photo ' + (i + 1)}/>
       </button>)}</div>
     </div>
     <div className="summary">
-      <div className="line"><span className="kicker">{book.category} · {book.condition}</span>{book._id && <Save id={book._id}/>}</div>
+      <div className="line"><span className="kicker">{book.category} · {book.condition}</span>{!book.sample && book._id && <Save id={book._id}/>}</div>
       <h1 className="heading">{book.title || 'Untitled'}</h1>
       <p>{book.author}</p>
       <h3>{price(book)} {book.originalPrice > 0 && <del>₹{book.originalPrice}</del>}</h3>
@@ -73,7 +73,7 @@ export default function BookDetails() {
     <Link to="/books" className="back"><FiArrowLeft/> Browse books</Link>
     {!book ? message ? <div className="empty" role="alert"><p>{message}</p><button className="btn outline" onClick={() => retry(n => n + 1)}>Try again</button></div> : <p role="status">Loading listing…</p> : <Listing book={book}>
       <div className="actions">
-        {owner ? <>
+        {book.sample ? <strong>Sample listing · For browsing only</strong> : owner ? <>
           <b>{book.status}</b>
           {book.forSale && <>
             <Link className="btn" to={'/books/' + id + '/edit'}>Edit listing</Link>

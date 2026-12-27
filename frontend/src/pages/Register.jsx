@@ -27,6 +27,7 @@ export default function Register() {
   return (
     <div className="max-w-md mx-auto px-4 py-16">
       <h1 className="text-2xl font-bold text-gray-700 mb-6">Register</h1>
+      {location.hostname === 'booklink-70w9.onrender.com' && <p className="mb-4">Preview registration · Only the Resend account owner’s email can receive verification links. Other readers can browse without registering.</p>}
       <form className="bg-white p-8 rounded-xl shadow-lg space-y-4" onSubmit={handleSubmit}>
         <input name="name" value={form.name} onChange={handleChange}
           className="w-full border px-3 py-2 rounded" placeholder="Name" required />

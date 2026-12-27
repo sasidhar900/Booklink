@@ -85,7 +85,7 @@ router.get('/library', auth, wrap(async (req, res) => {
 router.post('/:id/report', auth, verified, rateLimit({ windowMs: 60000, limit: 5, keyGenerator: req => req.user.id }), wrap(async (req, res) => {
   const reason = req.body?.reason;
   if (typeof reason !== 'string' || !reason.trim() || reason.length > 500) return res.sendStatus(400);
-  const book = await Book.findOne({ _id: req.params.id, ...publicBooks });
+  const book = await Book.findOne({ _id: req.params.id, ...publicBooks, sample: { $ne: true } });
   if (!book) return res.sendStatus(404);
   if (String(book.ownerId) === req.user.id) return res.sendStatus(403);
   await ListingReport.updateOne({ reporter: req.user._id, book: book._id }, {
@@ -132,7 +132,7 @@ router.get('/:id', wrap(async (req, res) => {
 
 router.put('/:id/save', auth, wrap(async (req, res) => {
   if (typeof req.body?.saved !== "boolean") return res.sendStatus(400);
-  if (req.body.saved && !await Book.exists({ ...publicBooks, _id: req.params.id })) return res.sendStatus(404);
+  if (req.body.saved && !await Book.exists({ ...publicBooks, sample: { $ne: true }, _id: req.params.id })) return res.sendStatus(404);
   const op = req.body.saved ? '$addToSet' : '$pull';
   const user = await User.findByIdAndUpdate(req.user.id, { [op]: { wishlist: req.params.id } }, { new: true });
   res.json({ wishlist: user.wishlist });
